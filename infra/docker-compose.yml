@@ -1,0 +1,313 @@
+name: tomato
+
+x-control-plane-image: &control-plane-image
+  build:
+    context: ..
+    dockerfile: infra/docker/python-service.Dockerfile
+    target: control-plane
+    args:
+      PACKAGE: tomato-control-plane
+  env_file: ../.env
+  environment:
+    TOMATO_DATABASE_URL: postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tomato
+    TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0
+
+x-refund-agent-image: &refund-agent-image
+  build:
+    context: ..
+    dockerfile: infra/docker/python-service.Dockerfile
+    target: refund-agent
+    args:
+      PACKAGE: tomato-refund-agent
+  environment:
+    TOMATO_AGENT_DATABASE_URL: postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/orders
+
+services:
+  postgres:
+    mem_limit: 1g
+    restart: unless-stopped
+    image: postgres:17
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: tomato
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init-orders.sql:/docker-entrypoint-initdb.d/init-orders.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tomato -d tomato"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-state:
+    mem_limit: 1536m
+    restart: unless-stopped
+    image: redis:8
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    volumes:
+      - ./redis/redis-state.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis-state-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Response cache. No volume: a restart empties it, which costs only provider calls.
+  redis-cache:
+    mem_limit: 1280m
+    restart: unless-stopped
+    image: redis:8
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    volumes:
+      - ./redis/redis-cache.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  clickhouse:
+    mem_limit: 2560m
+    restart: unless-stopped
+    image: clickhouse/clickhouse-server:26.8
+    environment:
+      CLICKHOUSE_DB: tomato
+      CLICKHOUSE_USER: tomato
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Applies every infra/clickhouse/*.sql file in order; each statement is idempotent.
+  clickhouse-schema:
+    image: clickhouse/clickhouse-server:26.8
+    environment:
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        for file in /schema/*.sql; do
+        clickhouse-client --host clickhouse --user tomato --password "$$CLICKHOUSE_PASSWORD"
+        --database tomato --multiquery --queries-file "$$file" || exit 1;
+        done
+    volumes:
+      - ./clickhouse:/schema:ro
+    restart: "no"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+  migrate:
+    <<: *control-plane-image
+    command: ["alembic", "-c", "services/control_plane/alembic.ini", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  seed-catalog:
+    <<: *control-plane-image
+    command: ["tomato-control", "seed-catalog", "infra/seed/catalog.json"]
+    restart: "no"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis-state:
+        condition: service_healthy
+
+  control-plane:
+    mem_limit: 512m
+    <<: *control-plane-image
+    environment:
+      TOMATO_DATABASE_URL: postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tomato
+      TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0
+      # Dashboard and trace views; the password must be URL-safe (or URL-encoded) here.
+      TOMATO_CLICKHOUSE_URL: http://tomato:${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}@clickhouse:8123/tomato
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis-state:
+        condition: service_healthy
+      # Not needed to start (the views answer 503 until it is reachable); the schema must exist.
+      clickhouse-schema:
+        condition: service_completed_successfully
+
+  gateway:
+    mem_limit: 512m
+    build:
+      context: ..
+      dockerfile: infra/docker/python-service.Dockerfile
+      target: gateway
+      args:
+        PACKAGE: tomato-gateway
+    env_file: ../.env
+    environment:
+      TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0
+      TOMATO_REDIS_CACHE_URL: redis://redis-cache:6379/0
+      TOMATO_METRICS_PORT: "9100"
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+    depends_on:
+      redis-state:
+        condition: service_healthy
+      # Not a hard dependency at runtime (a cache outage is a miss), only for a clean start.
+      redis-cache:
+        condition: service_healthy
+      seed-catalog:
+        condition: service_completed_successfully
+
+  eval-worker:
+    mem_limit: 384m
+    <<: *control-plane-image
+    command: ["tomato-control", "eval-worker"]
+    environment:
+      TOMATO_DATABASE_URL: postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tomato
+      TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0
+      # Straight to the replicas (Compose DNS), as a team's own service would call them.
+      TOMATO_EVAL_GATEWAY_URL: http://gateway:8000
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_started
+
+  trace-worker:
+    mem_limit: 384m
+    build:
+      context: ..
+      dockerfile: infra/docker/python-service.Dockerfile
+      target: workers
+      args:
+        PACKAGE: tomato-workers
+    command: ["tomato-workers", "trace"]
+    environment:
+      TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0
+      TOMATO_CLICKHOUSE_HOST: clickhouse
+      TOMATO_CLICKHOUSE_USER: tomato
+      TOMATO_CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+    restart: unless-stopped
+    depends_on:
+      redis-state:
+        condition: service_healthy
+      clickhouse-schema:
+        condition: service_completed_successfully
+
+  # Replays sampled requests on a route's shadow candidate. Needs the platform-shadow team's
+  # key in .env (`tomato-control create-team --name platform-shadow`).
+  shadow-worker:
+    mem_limit: 384m
+    build:
+      context: ..
+      dockerfile: infra/docker/python-service.Dockerfile
+      target: workers
+      args:
+        PACKAGE: tomato-workers
+    command: ["tomato-workers", "shadow"]
+    environment:
+      TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0
+      TOMATO_CLICKHOUSE_HOST: clickhouse
+      TOMATO_CLICKHOUSE_USER: tomato
+      TOMATO_CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+      TOMATO_GATEWAY_URL: http://gateway:8000
+      TOMATO_SHADOW_API_KEY: ${TOMATO_SHADOW_API_KEY:?set TOMATO_SHADOW_API_KEY in .env}
+    restart: unless-stopped
+    profiles: ["shadow"]
+    depends_on:
+      redis-state:
+        condition: service_healthy
+      clickhouse-schema:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_started
+
+  migrate-orders:
+    <<: *refund-agent-image
+    command: ["alembic", "-c", "apps/refund_agent/alembic.ini", "upgrade", "head"]
+    restart: "no"
+    profiles: ["agent"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  seed-orders:
+    <<: *refund-agent-image
+    command: ["tomato-refund-agent", "seed"]
+    restart: "no"
+    profiles: ["agent"]
+    depends_on:
+      migrate-orders:
+        condition: service_completed_successfully
+
+  # Demo app with no customer sign-in (the caller picks the customer), so it is not behind
+  # Caddy and listens on this machine only. Needs the refund-agent team's key in .env.
+  refund-agent:
+    mem_limit: 384m
+    <<: *refund-agent-image
+    environment:
+      TOMATO_AGENT_DATABASE_URL: postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/orders
+      TOMATO_AGENT_GATEWAY_URL: http://gateway:8000
+      TOMATO_AGENT_API_KEY: ${TOMATO_AGENT_API_KEY:?set TOMATO_AGENT_API_KEY in .env}
+    ports:
+      - "127.0.0.1:8010:8000"
+    restart: unless-stopped
+    profiles: ["agent"]
+    depends_on:
+      seed-orders:
+        condition: service_completed_successfully
+      gateway:
+        condition: service_started
+
+  admin-ui:
+    mem_limit: 512m
+    build:
+      context: ..
+      dockerfile: infra/docker/admin-ui.Dockerfile
+    environment:
+      TOMATO_CONTROL_PLANE_URL: http://control-plane:8000
+      TOMATO_AGENT_URL: http://refund-agent:8000
+      # Set to true while the catalog points at the mock provider: every screen then says so.
+      TOMATO_UI_MOCK_PROVIDERS: ${TOMATO_UI_MOCK_PROVIDERS:-false}
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    depends_on:
+      - control-plane
+
+  caddy:
+    mem_limit: 256m
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      TOMATO_SITE_ADDRESS: ${TOMATO_SITE_ADDRESS:-:80}
+    # Defaults publish 80/443 to the world. Behind an existing reverse proxy on the same host,
+    # bind both to loopback instead (TOMATO_HTTP_BIND=127.0.0.1:8090, TOMATO_HTTPS_BIND=127.0.0.1:8453).
+    ports:
+      - "${TOMATO_HTTP_BIND:-80}:80"
+      - "${TOMATO_HTTPS_BIND:-443}:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - gateway
+      - control-plane
+      - admin-ui
+
+volumes:
+  postgres-data:
+  redis-state-data:
+  clickhouse-data:
+  caddy-data:

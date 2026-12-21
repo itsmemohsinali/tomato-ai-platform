@@ -1,0 +1,39 @@
+{
+	servers {
+		# Behind a reverse proxy on the same host (it reaches Caddy through Docker's private
+		# network), keep its X-Forwarded-Proto/For so the UI knows the browser used https.
+		# Clients on the internet are never in these ranges, so they cannot spoof the headers.
+		trusted_proxies static private_ranges
+	}
+}
+
+{$TOMATO_SITE_ADDRESS::80} {
+	request_body {
+		max_size 10MB
+	}
+
+	# Gateway: no compression and no buffering, so SSE chunks reach clients immediately.
+	handle /v1/* {
+		reverse_proxy {
+			dynamic a {
+				name gateway
+				port 8000
+				refresh 10s
+			}
+			lb_policy least_conn
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		encode zstd gzip
+		reverse_proxy control-plane:8000
+	}
+
+	# Admin UI, including its own server routes under /bff/*; it reaches the control plane and
+	# the refund agent over the internal network, so neither needs a public route of its own.
+	handle {
+		encode zstd gzip
+		reverse_proxy admin-ui:3000
+	}
+}

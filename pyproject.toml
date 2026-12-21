@@ -1,0 +1,82 @@
+[project]
+name = "tomato-ai-platform"
+version = "0.1.0"
+description = "Tomato AI Platform workspace root"
+requires-python = ">=3.13"
+dependencies = [
+    "tomato-common",
+    "tomato-gateway",
+    "tomato-control-plane",
+    "tomato-mock-provider",
+    "tomato-workers",
+    "tomato-refund-agent",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["libs/*", "services/*", "apps/*"]
+# The admin UI is a Node project, not a Python package.
+exclude = ["apps/admin-ui"]
+
+[tool.uv.sources]
+tomato-common = { workspace = true }
+tomato-gateway = { workspace = true }
+tomato-control-plane = { workspace = true }
+tomato-mock-provider = { workspace = true }
+tomato-workers = { workspace = true }
+tomato-refund-agent = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.120",
+    "mypy>=1.13",
+    "openai>=3.74.1",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "respx>=0.21",
+    "ruff>=0.8",
+    "testcontainers[postgres,redis]>=4.8",
+    "time-machine>=2.15",
+    "types-jsonschema>=4.23",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["libs/*/src", "services/*/src", "apps/*/src"]
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "N", "UP", "B", "SIM", "C4", "RET", "PTH",
+    "ASYNC", "S", "PERF", "RUF", "T20", "ERA",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "S311"]
+"conftest.py" = ["S105", "S106"]
+"**/migrations/**" = ["N999"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["tomato_common", "tomato_gateway", "tomato_control", "tomato_mock_provider", "tomato_workers", "tomato_refund_agent"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*", "asyncpg.*", "ahocorasick"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["libs", "services", "apps"]
+markers = [
+    "integration: needs Docker for real Postgres/Redis containers",
+    "slow: waits out real time, such as a cache TTL",
+]

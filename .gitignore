@@ -1,0 +1,93 @@
+# ---------------------------------------------------------------------------
+# Secrets: never committed. Only the template .env.example is.
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*.json
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.python-eggs/
+*.egg-info/
+*.egg
+dist/
+build/
+pip-wheel-metadata/
+.uv-cache/
+
+# Tool caches and reports
+.mypy_cache/
+.dmypy.json
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.prof
+*.lprof
+profile*.txt
+
+# ---------------------------------------------------------------------------
+# Node / Next.js (Admin UI)
+# ---------------------------------------------------------------------------
+node_modules/
+.next/
+out/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.pnp.*
+
+# ---------------------------------------------------------------------------
+# Local runs: logs, data folders, load-test output
+# ---------------------------------------------------------------------------
+*.log
+logs/
+pgdata/
+chdb_data/
+*.sqlite
+*.db
+tools/loadtest/*.json
+
+# ---------------------------------------------------------------------------
+# Local assistant and editor settings (kept on this machine only)
+# ---------------------------------------------------------------------------
+CLAUDE.md
+AGENTS.md
+.claude/
+.cursor/
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ---------------------------------------------------------------------------
+# Operating systems
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini

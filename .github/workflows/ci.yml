@@ -1,0 +1,69 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy libs/tomato_common/src services/gateway/src services/control_plane/src services/mock_provider/src services/workers/src apps/refund_agent/src
+      - run: uv run pytest -q
+
+  admin-ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/admin-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/admin-ui/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    needs: python
+    strategy:
+      matrix:
+        include:
+          - target: gateway
+            package: tomato-gateway
+          - target: control-plane
+            package: tomato-control-plane
+          - target: workers
+            package: tomato-workers
+          - target: mock-provider
+            package: tomato-mock-provider
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          docker build -f infra/docker/python-service.Dockerfile
+          --target ${{ matrix.target }} --build-arg PACKAGE=${{ matrix.package }}
+          -t tomato-${{ matrix.target }}:ci .
+
+  admin-ui-image:
+    runs-on: ubuntu-latest
+    needs: admin-ui
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f infra/docker/admin-ui.Dockerfile -t tomato-admin-ui:ci .

@@ -1,0 +1,58 @@
+{
+  "fx_rates": [
+    {"currency_pair": "USD_INR", "rate": "88.00", "effective_at": "2026-12-01T00:00:00Z"}
+  ],
+  "providers": [
+    {"name": "openai", "adapter": "openai_compatible", "base_url": "https://api.openai.com/v1"},
+    {"name": "anthropic", "adapter": "anthropic", "base_url": "https://api.anthropic.com"},
+    {"name": "gemini", "adapter": "openai_compatible", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai"}
+  ],
+  "deployments": [
+    {
+      "id": "openai/gpt-4.1-mini", "provider_name": "openai", "model_id": "gpt-4.1-mini",
+      "tier": "small", "context_window": 1047576, "max_output_tokens": 32768,
+      "supports_tools": true, "supports_vision": true, "supports_forced_tool_choice": true,
+      "price_input_usd_per_mtok": "0.40", "price_output_usd_per_mtok": "1.60",
+      "price_cached_input_usd_per_mtok": "0.10", "quality_score": "0.700"
+    },
+    {
+      "id": "openai/gpt-4.1", "provider_name": "openai", "model_id": "gpt-4.1",
+      "tier": "large", "context_window": 1047576, "max_output_tokens": 32768,
+      "supports_tools": true, "supports_vision": true, "supports_forced_tool_choice": true,
+      "price_input_usd_per_mtok": "2.00", "price_output_usd_per_mtok": "8.00",
+      "price_cached_input_usd_per_mtok": "0.50", "quality_score": "0.850"
+    },
+    {
+      "id": "anthropic/claude-haiku-5-5", "provider_name": "anthropic", "model_id": "claude-haiku-5-5",
+      "tier": "small", "context_window": 1000000, "max_output_tokens": 16384,
+      "supports_tools": true, "supports_vision": true, "supports_forced_tool_choice": true,
+      "price_input_usd_per_mtok": "0.10", "price_output_usd_per_mtok": "0.50",
+      "price_cached_input_usd_per_mtok": "0.01", "price_cache_write_usd_per_mtok": "0.125",
+      "quality_score": "0.720",
+      "request_overrides": {"thinking": {"type": "disabled"}}
+    },
+    {
+      "id": "anthropic/claude-sonnet-5-5", "provider_name": "anthropic", "model_id": "claude-sonnet-5-5",
+      "tier": "large", "context_window": 1000000, "max_output_tokens": 32768,
+      "supports_tools": true, "supports_vision": true, "supports_forced_tool_choice": false,
+      "price_input_usd_per_mtok": "2.00", "price_output_usd_per_mtok": "10.00",
+      "price_cached_input_usd_per_mtok": "0.10", "price_cache_write_usd_per_mtok": "2.50",
+      "quality_score": "0.920",
+      "request_overrides": {"thinking": {"type": "between_tools"}}
+    },
+    {
+      "id": "gemini/gemini-2.5-flash", "provider_name": "gemini", "model_id": "gemini-2.5-flash",
+      "tier": "small", "context_window": 1048576, "max_output_tokens": 32768,
+      "supports_tools": true, "supports_vision": true, "supports_forced_tool_choice": true,
+      "price_input_usd_per_mtok": "0.30", "price_output_usd_per_mtok": "2.50",
+      "price_cached_input_usd_per_mtok": "0.075", "quality_score": "0.680"
+    },
+    {
+      "id": "gemini/gemini-2.5-pro", "provider_name": "gemini", "model_id": "gemini-2.5-pro",
+      "tier": "large", "context_window": 1048576, "max_output_tokens": 32768,
+      "supports_tools": true, "supports_vision": true, "supports_forced_tool_choice": true,
+      "price_input_usd_per_mtok": "1.25", "price_output_usd_per_mtok": "10.00",
+      "price_cached_input_usd_per_mtok": "0.31", "quality_score": "0.880"
+    }
+  ]
+}

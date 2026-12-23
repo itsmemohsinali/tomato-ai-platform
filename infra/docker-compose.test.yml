@@ -1,0 +1,38 @@
+# Test overlay: every provider is the fake one, test hooks are on, breaker timings are short.
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.test.yml up -d --build
+# Never use this overlay for a real deployment.
+
+services:
+  mock-provider:
+    build:
+      context: ..
+      dockerfile: infra/docker/python-service.Dockerfile
+      target: mock-provider
+      args:
+        PACKAGE: tomato-mock-provider
+    ports:
+      - "127.0.0.1:8100:8000"
+
+  # The e2e suite reads trace rows directly.
+  clickhouse:
+    ports:
+      - "127.0.0.1:8124:8123"
+
+  seed-catalog:
+    command: ["tomato-control", "seed-catalog", "infra/seed/catalog.mock.json"]
+
+  control-plane:
+    environment:
+      TOMATO_TEST_HOOKS_ENABLED: "true"
+
+  gateway:
+    environment:
+      TOMATO_TEST_HOOKS_ENABLED: "true"
+      TOMATO_PROVIDER_API_KEYS__OPENAI: mock
+      TOMATO_PROVIDER_API_KEYS__ANTHROPIC: mock
+      TOMATO_PROVIDER_API_KEYS__GEMINI: mock
+      TOMATO_BREAKER__COOLDOWN_MS: "2000"
+      TOMATO_RETRY_BACKOFF_BASE_S: "0.01"
+    depends_on:
+      mock-provider:
+        condition: service_started

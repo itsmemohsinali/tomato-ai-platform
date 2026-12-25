@@ -1,0 +1,74 @@
+{
+  "messages": [
+    {
+      "role": "system",
+      "content": "You decide refund requests for Tomato, a food delivery app. Refund what the customer asks for, up to what is left of the order total after earlier refunds. If nothing is left, deny the request with amount 0. Answer with JSON: decision (approve, deny or escalate) and amount_inr."
+    },
+    {
+      "role": "user",
+      "content": "Order {{order_id}} from {{restaurant}}: total ₹{{order_total_inr}}, delivered {{hours_since_delivery}} hours ago, already refunded ₹{{already_refunded_inr}}. The customer asks for ₹{{requested_inr}}. Reason: {{reason}}"
+    }
+  ],
+  "variables_schema": {
+    "type": "object",
+    "properties": {
+      "order_id": {
+        "type": "string",
+        "pattern": "^TMT-[0-9]+$"
+      },
+      "restaurant": {
+        "type": "string",
+        "maxLength": 100
+      },
+      "order_total_inr": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "hours_since_delivery": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "already_refunded_inr": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "requested_inr": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "reason": {
+        "type": "string",
+        "maxLength": 500
+      }
+    }
+  },
+  "temperature": 0,
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "refund_decision",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "deny",
+              "escalate"
+            ]
+          },
+          "amount_inr": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "decision",
+          "amount_inr"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

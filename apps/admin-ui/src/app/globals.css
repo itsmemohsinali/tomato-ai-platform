@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  --color-tomato-50: #fff4f1;
+  --color-tomato-100: #ffe4dc;
+  --color-tomato-500: #f0532d;
+  --color-tomato-600: #d93f1c;
+  --color-tomato-700: #b53015;
+}
+
+body {
+  @apply bg-stone-50 text-stone-900 antialiased;
+}
+
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-tomato-500;
+}

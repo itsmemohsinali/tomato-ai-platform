@@ -280,7 +280,7 @@ The control plane reads the trace store for the admin UI (admin token required; 
 ```bash
 H="Authorization: Bearer $TOMATO_ADMIN_TOKEN"
 curl "http://localhost/api/v1/dashboard?hours=24" -H "$H"        # by team + all teams + hourly: p50/p95, error rate, ₹ spend, tokens, cache hit and fallback rates
-curl "http://localhost/api/v1/traces?team_id=$TEAM_ID&status=server_error&limit=50" -H "$H"   # newest first; pass next_before as before for the next page
+curl "http://localhost/api/v1/traces?team_id=$TEAM_ID&status=server_error&limit=50" -H "$H"   # newest first, with the total; page=2 for the next page
 curl "http://localhost/api/v1/traces/$TRACE_ID" -H "$H"         # one request with every provider attempt
 curl "http://localhost/api/v1/sessions/$SESSION_ID" -H "$H"     # one conversation (or eval run) in order, with totals
 ```
@@ -341,7 +341,7 @@ with `TOMATO_ADMIN_USERNAME` and `TOMATO_ADMIN_PASSWORD` (both read only by the 
 | Traces | List with team / route / status / time filters and paging; one trace with every provider attempt; a session (agent conversation or eval run) in order with totals |
 | Prompts | Versions side by side, labels, promote and roll back, new version (validated by the server) |
 | Evals | JSONL dataset upload, run form (versions × models, scorer), report with accuracy and 95% interval, latency and cost charts, per-item results with trace links, promote the winner |
-| Teams & keys | Search and page through teams, create one (its key is shown once). A team has three tabs: API keys (new key, RPM, revoke), Limits (monthly budget, blocked topics) and Models (each route as a form, with timeouts, allowed models and shadow traffic under "More settings") |
+| Teams & keys | Search and page through teams, create one (its key is shown once). A click on a team opens its page: API keys (new key, RPM, revoke), monthly budget, blocked topics, and each route as a form, with timeouts, allowed models and shadow traffic under "More settings" |
 | AI providers | Each provider's status (ready, no key, paused, failing, turned off), whether its key is set, its models and prices, and a button that makes one free call to test the key. Keys are never shown and are changed in `.env` |
 | Shadow traffic | Each route's shadow candidate against production: agreement, Δ p50/p95 latency, Δ ₹ cost, error rate and the latest sample pairs (with team / route / time filters) |
 | Agent chat | Chat with the refund agent as a demo customer; every turn links to its traces and the session view |
@@ -358,9 +358,10 @@ Every screen takes its look from the design tokens in `src/app/globals.css` and 
 `src/components/ui`; lint refuses raw form and table elements in screens, so one change there
 reaches all of them.
 
-Settings (server-side only): `TOMATO_CONTROL_PLANE_URL`, `TOMATO_AGENT_URL`, and
-`TOMATO_UI_MOCK_PROVIDERS=true` to say "Demo mode" on every screen while the catalog points at
-the mock provider. On a public demo, `TOMATO_UI_SHOW_TEST_LOGIN=true` prints the username and
+The menu has a light / dark switch. The choice is kept in a cookie; without one, the screens follow
+the system. Every colour token in `globals.css` holds both themes.
+
+Settings (server-side only): `TOMATO_CONTROL_PLANE_URL` and `TOMATO_AGENT_URL`. On a public demo, `TOMATO_UI_SHOW_TEST_LOGIN=true` prints the username and
 password on the login page with a button that uses them; anyone who opens the page can then sign in,
 so it is off by default. Local development:
 
@@ -374,9 +375,9 @@ The team and key screens use these admin endpoints (all audited, all need the ad
 `GET/POST /api/v1/teams`, `GET /api/v1/teams/{id}`, `PUT/DELETE /api/v1/teams/{id}/budget`,
 `PUT /api/v1/teams/{id}/blocked-topics`, `PUT/DELETE /api/v1/teams/{id}/routes/{name}`,
 `POST /api/v1/teams/{id}/keys`, `PUT /api/v1/keys/{id}/rpm`, `POST /api/v1/keys/{id}/revoke`,
-`GET /api/v1/deployments`. `GET /api/v1/teams?limit=50&q=` returns one page by name and `next_after`,
-which goes back as `after` for the next page; `GET /api/v1/team-names?q=` serves the team pickers.
-The eval run and audit lists page the same way with `next_before` and `before`. Revoking a key makes the gateway answer `401 api_key_revoked` from the
+`GET /api/v1/deployments`. `GET /api/v1/teams?limit=50&q=` returns one page by name and `total`, the number of
+teams on all pages; `page=2` is the next one. Traces, eval runs, eval items and the audit log page the
+same way. `GET /api/v1/team-names?q=` serves the team pickers. Revoking a key makes the gateway answer `401 api_key_revoked` from the
 next request.
 
 `GET /api/v1/providers` and `POST /api/v1/providers/{name}/check` serve the AI providers screen. Only
@@ -388,7 +389,7 @@ The answer says whether a key is set, never the key.
 
 - **816 tests pass** (unit and integration, run against a real Postgres 18, the local stand-in Redis and the ClickHouse engine). One known failure needs real Redis: pub/sub between processes (`test_team_update_pushed_over_pubsub_applies_without_restart`, [open question 9](OPEN_QUESTIONS.md)).
 - `ruff format`, `ruff check` and `mypy --strict` are clean on every Python package; the Admin UI passes format, lint, typecheck and `next build`. Migrations go down and up again cleanly.
-- The team list reads one page from an index: with 100,000 teams, the first page and one near the end each take under 0.1 ms in Postgres. A name search that matches almost nothing reads the whole index (about 30 ms).
+- The team list reads one page from an index: with 100,000 teams, the first page takes about 0.2 ms in Postgres, the very last about 16 ms, and the total about 10 ms. A name search that matches almost nothing reads the whole index (about 30 ms).
 - **Live run, 84 of 84 checks** with every service running: two gateway replicas, control plane, trace, eval and shadow workers, the refund agent, the Admin UI and mock providers. It covers the graders' contract on both replicas (hooks, OpenAI SDK, streaming, tool calls, chaos on each provider, RPM and budget 429s, provider token counts, PII, blocked topics, cache isolation, JSON repair), prompts and promote, an eval run, the agent (approve, deny, escalate, another customer's order, a provider outage), the dashboard and trace views, every Admin UI screen, shadow traffic, a load run, and **no phone number, email, Aadhaar or PAN in any service log**.
 
 Eval run from that live check (`refund-decision`, 30 cases, **mock providers**; the mock follows the refund rules, so these numbers show that the pipeline works, not how good a real model is):

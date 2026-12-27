@@ -9,6 +9,6 @@ tomato-control seed-demo infra/seed/demo/teams.json    # creates only the teams 
 ```
 
 The 30 days of traffic are **invented**: trace events sent down the gateway's own stream, so the
-dashboard and the traces have something to show. Use it only on a demo installation, with
-`TOMATO_UI_MOCK_PROVIDERS=true`, which says so on every screen. The eval run is real: the eval
-worker answers it through the gateway.
+dashboard and the traces have something to show. Use it only on a demo installation; the
+screens do not mark these figures as invented. The eval run is real: the eval worker answers it
+through the gateway, so without a provider key its answers are errors.

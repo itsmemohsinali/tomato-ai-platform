@@ -325,7 +325,7 @@ total = await session.scalar(stmt)
 
 - `LIMIT 1` / `.first()` when one row is needed; `count()` queries instead of `len(all_rows)`; `exists()` for existence checks.
 - Select only needed columns for list views and exports.
-- Pagination is **keyset** (`WHERE (created_at, id) < (:c, :i) ORDER BY ... LIMIT n`) for large tables; offset pagination only for small admin lists.
+- Pagination is **keyset** (`WHERE (created_at, id) < (:c, :i) ORDER BY ... LIMIT n`) for large tables; offset pagination only for admin lists that show page numbers. Those count off the skipped rows in an index alone (`WHERE id IN (SELECT id ... LIMIT n OFFSET m)`).
 
 ### 8.4 Indexes
 

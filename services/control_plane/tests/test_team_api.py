@@ -416,15 +416,13 @@ async def test_deployments_list_the_route_candidates(admin: httpx.AsyncClient) -
 
 
 async def _pages(admin: httpx.AsyncClient, limit: int, **params: str) -> list[list[str]]:
-    """Team names page by page, following `next_after` to the end."""
+    """Team names page by page, until `total` teams are seen."""
     pages: list[list[str]] = []
-    after: str | None = None
     while True:
-        query = {"limit": limit, **params, **({"after": after} if after else {})}
+        query = {"limit": limit, "page": len(pages) + 1, **params}
         body = (await admin.get("/api/v1/teams", params=query, headers=AUTH)).json()
         pages.append([team["name"] for team in body["teams"]])
-        after = body["next_after"]
-        if after is None:
+        if sum(map(len, pages)) >= body["total"]:
             return pages
 
 
@@ -445,17 +443,17 @@ async def test_team_search_ignores_case_and_treats_wildcards_as_text(
     for name in ("Customer Support", "Offshore Support", "Payments", "100% Fresh"):
         await _create(admin, name)
 
-    assert await _pages(admin, 1, q="support") == [["Customer Support"], ["Offshore Support"], []]
+    assert await _pages(admin, 1, q="support") == [["Customer Support"], ["Offshore Support"]]
     assert await _pages(admin, 10, q="%") == [["100% Fresh"]]
     names = await admin.get("/api/v1/team-names", params={"q": "PAY"}, headers=AUTH)
     assert [set(team) for team in names.json()["teams"]] == [{"id", "name"}]
 
 
-async def test_team_page_limits_and_cursor_are_checked(admin: httpx.AsyncClient) -> None:
-    for query in ("limit=0", "limit=101", "after=nope"):
+async def test_team_page_limits_and_numbers_are_checked(admin: httpx.AsyncClient) -> None:
+    for query in ("limit=0", "limit=101", "page=0", "page=nope"):
         assert (await admin.get(f"/api/v1/teams?{query}", headers=AUTH)).status_code == 422
-    gone = await admin.get(f"/api/v1/teams?after={uuid.uuid4()}", headers=AUTH)
-    assert (gone.status_code, gone.json()["error"]["code"]) == (404, "team_not_found")
+    past_the_end = await admin.get("/api/v1/teams?page=9", headers=AUTH)
+    assert past_the_end.json() == {"teams": [], "total": 0}
 
 
 async def test_team_page_runs_a_fixed_number_of_queries(

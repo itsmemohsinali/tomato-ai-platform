@@ -259,14 +259,10 @@ async def test_trace_list_is_newest_first_and_pages_without_gaps(
     admin: httpx.AsyncClient, teams: dict[str, uuid.UUID]
 ) -> None:
     seen: list[dict[str, Any]] = []
-    before: str | None = None
-    while True:
-        query = "limit=4" + (f"&before={before}" if before else "")
-        page = (await admin.get(f"/api/v1/traces?{query}", headers=AUTH)).json()
+    for number in (1, 2, 3):
+        page = (await admin.get(f"/api/v1/traces?limit=4&page={number}", headers=AUTH)).json()
+        assert page["total"] == 9
         seen += page["traces"]
-        before = page["next_before"]
-        if before is None:
-            break
 
     assert len(seen) == 9
     assert len({t["trace_id"] for t in seen}) == 9
@@ -292,15 +288,8 @@ async def test_trace_list_filters(
     page = (await admin.get(f"/api/v1/traces?{query}&team_id={teams['a']}", headers=AUTH)).json()
     everyone = (await admin.get(f"/api/v1/traces?{query}", headers=AUTH)).json()
 
-    assert len(everyone["traces"]) == count
+    assert len(everyone["traces"]) == everyone["total"] == count
     assert all(t["team_id"] == str(teams["a"]) for t in page["traces"])
-
-
-async def test_trace_list_refuses_a_forged_cursor(admin: httpx.AsyncClient) -> None:
-    response = await admin.get("/api/v1/traces?before=yesterday", headers=AUTH)
-
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "invalid_cursor"
 
 
 async def test_trace_detail_has_every_attempt(

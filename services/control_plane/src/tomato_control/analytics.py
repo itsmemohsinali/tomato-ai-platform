@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tomato_common.traces import TraceAttempt
+from tomato_control.paging import offset_of
 from tomato_control.repositories import TeamRepository
 
 logger = structlog.get_logger(__name__)
@@ -32,10 +33,6 @@ MAX_DASHBOARD_TEAMS = 50
 SHADOW_SAMPLES_PER_COMPARISON = 5
 # Tables holding rows of one team.
 TEAM_TABLES = ("traces", "traces_minute", "shadow_results")
-# Upper bound of the trace list's time order when no cursor is given (year 2286, inside the
-# DateTime64 range).
-_NO_CURSOR_MS = 10**13 - 1
-
 # Columns of a trace list row, shared by the list and the session view.
 _SUMMARY_COLUMNS = """
     trace_id, toUnixTimestamp64Milli(ts) AS ts_ms, team_id, route, requested_model,
@@ -74,20 +71,22 @@ GROUP BY hour_s
 ORDER BY hour_s"""  # noqa: S608
 
 # The cursor is the (ts, trace_id) of the last row shown: keyset paging, newest first.
-_TRACE_LIST = f"""
-SELECT {_SUMMARY_COLUMNS}
+_TRACE_WINDOW = """
 FROM traces FINAL
-WHERE ts >= fromUnixTimestamp64Milli({{since_ms:Int64}}, 'UTC')
-    AND (ts, trace_id)
-        < (fromUnixTimestamp64Milli({{before_ms:Int64}}, 'UTC'), {{before_id:String}})
-    AND ({{team_id:String}} = '' OR team_id = {{team_id:String}})
-    AND ({{route:String}} = '' OR route = {{route:String}})
-    AND ({{status:String}} = ''
-        OR ({{status:String}} = 'ok' AND status_code < 400)
-        OR ({{status:String}} = 'client_error' AND status_code >= 400 AND status_code < 500)
-        OR ({{status:String}} = 'server_error' AND status_code >= 500))
+WHERE ts >= fromUnixTimestamp64Milli({since_ms:Int64}, 'UTC')
+    AND ({team_id:String} = '' OR team_id = {team_id:String})
+    AND ({route:String} = '' OR route = {route:String})
+    AND ({status:String} = ''
+        OR ({status:String} = 'ok' AND status_code < 400)
+        OR ({status:String} = 'client_error' AND status_code >= 400 AND status_code < 500)
+        OR ({status:String} = 'server_error' AND status_code >= 500))"""
+
+_TRACE_LIST = f"""
+SELECT {_SUMMARY_COLUMNS}{_TRACE_WINDOW}
 ORDER BY ts DESC, trace_id DESC
-LIMIT {{limit:UInt32}}"""  # noqa: S608
+LIMIT {{limit:UInt32}} OFFSET {{offset:UInt32}}"""
+
+_TRACE_COUNT = f"SELECT count() AS total{_TRACE_WINDOW}"
 
 _TRACE_DETAIL = f"""
 SELECT {_SUMMARY_COLUMNS}, org_id, key_id, strategy, attempts, cached_tokens,
@@ -156,10 +155,6 @@ class SessionNotFoundError(LookupError):
     pass
 
 
-class InvalidCursorError(ValueError):
-    pass
-
-
 class Figures(BaseModel):
     requests: int
     client_errors: int
@@ -220,8 +215,8 @@ class TraceSummary(BaseModel):
 
 class TracePage(BaseModel):
     traces: list[TraceSummary]
-    # Pass as `before` for the next, older page; None on the last page.
-    next_before: str | None
+    # Traces on all pages together.
+    total: int
 
 
 class SessionCall(TraceSummary):
@@ -308,7 +303,7 @@ class TraceFilters(BaseModel):
     team_id: uuid.UUID | None = None
     route: str = ""
     status: TraceStatus | None = None
-    before: str | None = None
+    page: int = 1
     limit: int
 
 
@@ -357,26 +352,19 @@ class Analytics:
         )
 
     async def traces(self, filters: TraceFilters) -> TracePage:
-        before_ms, before_id = _parse_cursor(filters.before)
         since = self._clock() - timedelta(hours=filters.hours)
-        rows = await self._rows(
-            _TRACE_LIST,
-            {
-                "since_ms": int(since.timestamp() * 1000),
-                "before_ms": before_ms,
-                "before_id": before_id,
-                "team_id": str(filters.team_id or ""),
-                "route": filters.route,
-                "status": filters.status or "",
-                "limit": filters.limit,
-            },
-        )
+        window = {
+            "since_ms": int(since.timestamp() * 1000),
+            "team_id": str(filters.team_id or ""),
+            "route": filters.route,
+            "status": filters.status or "",
+        }
+        offset = offset_of(filters.page, filters.limit)
+        rows = await self._rows(_TRACE_LIST, {**window, "limit": filters.limit, "offset": offset})
+        counted = await self._rows(_TRACE_COUNT, window)
         names = await self._team_names(row["team_id"] for row in rows)
         traces = [TraceSummary(**_summary(row, names)) for row in rows]
-        last = rows[-1] if len(rows) == filters.limit else None
-        return TracePage(
-            traces=traces, next_before=f"{last['ts_ms']}_{last['trace_id']}" if last else None
-        )
+        return TracePage(traces=traces, total=counted[0]["total"])
 
     async def trace(self, trace_id: str) -> TraceDetail:
         rows = await self._rows(_TRACE_DETAIL, {"trace_id": trace_id})
@@ -545,15 +533,6 @@ def _summary(row: Mapping[str, Any], names: Mapping[str, str]) -> dict[str, Any]
 def _detail(row: Mapping[str, Any]) -> dict[str, Any]:
     own = set(TraceDetail.model_fields) - set(TraceSummary.model_fields)
     return {name: row[name] for name in own}
-
-
-def _parse_cursor(cursor: str | None) -> tuple[int, str]:
-    if cursor is None:
-        return _NO_CURSOR_MS, ""
-    millis, separator, trace_id = cursor.partition("_")
-    if not separator or not millis.isdigit() or not trace_id or len(trace_id) > 64:
-        raise InvalidCursorError("`before` must be a cursor from a previous page.")
-    return int(millis), trace_id
 
 
 def _comparison(

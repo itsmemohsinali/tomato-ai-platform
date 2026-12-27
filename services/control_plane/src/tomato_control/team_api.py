@@ -12,6 +12,7 @@ from tomato_common.money import inr_to_micro_inr
 from tomato_common.projection import BudgetPolicy, RoutePolicy
 from tomato_control.api import ControlPlaneDep, TopicName
 from tomato_control.models import ApiKey
+from tomato_control.paging import PageNumber
 from tomato_control.projection import budget_policy, route_policy
 from tomato_control.services import (
     MAX_BLOCKED_TOPICS,
@@ -54,8 +55,8 @@ class TeamView(BaseModel):
 
 class TeamList(BaseModel):
     teams: list[TeamView]
-    # Pass as `after` to get the next page; None on the last page.
-    next_after: uuid.UUID | None
+    # Teams on all pages together.
+    total: int
 
 
 class TeamName(BaseModel):
@@ -142,11 +143,10 @@ def add_team_routes(router: APIRouter, actor_dep: Any) -> None:
         control_plane: ControlPlaneDep,
         limit: PageLimit = 50,
         q: Search = "",
-        after: uuid.UUID | None = None,
+        page: PageNumber = 1,
     ) -> TeamList:
-        page = await control_plane.teams.page(limit, q, after)
-        views = [_team_view(team) for team in page]
-        return TeamList(teams=views, next_after=views[-1].id if len(views) == limit else None)
+        found = await control_plane.teams.page(limit, q, page)
+        return TeamList(teams=[_team_view(team) for team in found.rows], total=found.total)
 
     @router.get("/team-names")
     async def list_team_names(

@@ -17,6 +17,7 @@ from tomato_control.analytics import (
     TraceStatus,
 )
 from tomato_control.api import ControlPlaneDep
+from tomato_control.paging import PageNumber
 
 # The rollup and the trace table keep 400 days; dashboard and list windows stop at 30.
 MAX_WINDOW_HOURS = 720
@@ -40,12 +41,12 @@ def add_observability_routes(router: APIRouter) -> None:
         team_id: uuid.UUID | None = None,
         route: Annotated[str, Query(max_length=64)] = "",
         status: TraceStatus | None = None,
-        before: Annotated[str | None, Query(max_length=100)] = None,
+        page: PageNumber = 1,
         limit: Annotated[int, Query(ge=1, le=MAX_TRACES_PAGE)] = 50,
     ) -> TracePage:
-        """Newest first; `before` is the previous page's `next_before`."""
+        """Newest first, one numbered page at a time."""
         filters = TraceFilters(
-            hours=hours, team_id=team_id, route=route, status=status, before=before, limit=limit
+            hours=hours, team_id=team_id, route=route, status=status, page=page, limit=limit
         )
         return await control_plane.analytics.traces(filters)
 

@@ -162,18 +162,13 @@ async def test_audit_pages_from_newest_to_oldest(
         await _prompt(admin, team_id, name)
 
     first = (await admin.get("/api/v1/audit?limit=2", headers=AUTH)).json()
-    rest = (
-        await admin.get(f"/api/v1/audit?limit=2&before={first['next_before']}", headers=AUTH)
-    ).json()
-
-    last = (
-        await admin.get(f"/api/v1/audit?limit=2&before={rest['next_before']}", headers=AUTH)
-    ).json()
+    rest = (await admin.get("/api/v1/audit?limit=2&page=2", headers=AUTH)).json()
+    last = (await admin.get("/api/v1/audit?limit=2&page=3", headers=AUTH)).json()
 
     entries = first["entries"] + rest["entries"]
     assert [entry["details"]["name"] for entry in entries[:3]] == ["a-three", "a-two", "a-one"]
     assert entries[3]["action"] == "team.create"
-    assert (last["entries"], last["next_before"]) == ([], None)
+    assert (last["entries"], last["total"]) == ([], 4)
 
 
 async def test_concurrent_new_versions_get_consecutive_numbers(

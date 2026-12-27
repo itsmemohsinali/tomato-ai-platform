@@ -22,6 +22,7 @@ from tomato_common.projection import (
     TeamConfig,
 )
 from tomato_control.models import ApiKey, AuditEntry, Budget, Deployment, Route, Team
+from tomato_control.paging import Page, offset_of
 from tomato_control.projection import ConfigProjector, catalog_config, team_config, version_from
 from tomato_control.repositories import (
     TEAM_CREATED,
@@ -197,31 +198,22 @@ class TeamService:
         await self._projector.publish_teams([team_config(team, policies)])
         return issued
 
-    async def page(
-        self, limit: int, search: str = "", after: uuid.UUID | None = None
-    ) -> list[TeamOverview]:
+    async def page(self, limit: int, search: str = "", page: int = 1) -> Page[TeamOverview]:
         """One page of teams by name with their settings and keys, in a fixed number of queries."""
         async with self._sessions() as session:
             teams = TeamRepository(session)
-            rows = await self._page(teams, limit, search, after)
+            rows = await teams.page(limit, search, offset_of(page, limit))
+            total = await teams.count(search)
             ids = [team.id for team in rows]
             settings = await teams.settings_by_team(datetime.now(UTC), ids)
             keys = await teams.keys_by_team(ids)
-        return [TeamOverview(team, settings[team.id], keys.get(team.id, [])) for team in rows]
+        overviews = [TeamOverview(team, settings[team.id], keys.get(team.id, [])) for team in rows]
+        return Page(overviews, total)
 
     async def names(self, limit: int, search: str = "") -> Sequence[Team]:
         """The first teams by name, without their settings: the choices of a team picker."""
         async with self._sessions() as session:
             return await TeamRepository(session).page(limit, search)
-
-    @staticmethod
-    async def _page(
-        teams: TeamRepository, limit: int, search: str, after: uuid.UUID | None
-    ) -> Sequence[Team]:
-        cursor = await teams.get_team(after) if after is not None else None
-        if after is not None and cursor is None:
-            raise TeamNotFoundError(f"Team '{after}' does not exist, so no page follows it.")
-        return await teams.page(limit, search, cursor)
 
     async def test_team_ids(self) -> list[uuid.UUID]:
         """Teams made through the graders' hook, known from the audit log and not by name."""
@@ -441,9 +433,10 @@ class AuditService:
     def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = sessions
 
-    async def newest(self, limit: int, before: uuid.UUID | None = None) -> Sequence[AuditEntry]:
+    async def newest(self, limit: int, page: int = 1) -> Page[AuditEntry]:
         async with self._sessions() as session:
-            return await AuditRepository(session).newest(limit, before)
+            audit = AuditRepository(session)
+            return Page(await audit.newest(limit, offset_of(page, limit)), await audit.count())
 
 
 class ProviderSeed(BaseModel):

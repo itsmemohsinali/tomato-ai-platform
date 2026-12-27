@@ -8,7 +8,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import String, cast, delete, func, select, tuple_, update
+from sqlalchemy import ColumnElement, String, cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -168,15 +168,26 @@ class TeamRepository:
     async def list_teams(self) -> Sequence[Team]:
         return (await self._session.scalars(select(Team).order_by(Team.id))).all()
 
-    async def page(self, limit: int, search: str = "", after: Team | None = None) -> Sequence[Team]:
-        """Teams by name, starting behind `after`: keyset paging, so page 1,000 costs the same as
-        page 1."""
-        query = select(Team).order_by(Team.name, Team.id).limit(limit)
-        if search:
-            query = query.where(Team.name.icontains(search, autoescape=True))
-        if after is not None:
-            query = query.where(tuple_(Team.name, Team.id) > (after.name, after.id))
+    async def page(self, limit: int, search: str = "", offset: int = 0) -> Sequence[Team]:
+        """Teams by name. The skipped rows are counted off in the (name, id) index alone; only
+        the page itself is read from the table."""
+        ids = (
+            select(Team.id)
+            .where(*self._matching(search))
+            .order_by(Team.name, Team.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        query = select(Team).where(Team.id.in_(ids)).order_by(Team.name, Team.id)
         return (await self._session.scalars(query)).all()
+
+    async def count(self, search: str = "") -> int:
+        query = select(func.count()).select_from(Team).where(*self._matching(search))
+        return (await self._session.execute(query)).scalar_one()
+
+    @staticmethod
+    def _matching(search: str) -> list[ColumnElement[bool]]:
+        return [Team.name.icontains(search, autoescape=True)] if search else []
 
     async def ids_created_by(self, actor: str) -> list[uuid.UUID]:
         """Existing teams this actor created, according to the audit log."""
@@ -473,11 +484,15 @@ class AuditRepository:
         )
         await self._session.flush()
 
-    async def newest(self, limit: int, before: uuid.UUID | None = None) -> Sequence[AuditEntry]:
-        query = select(AuditEntry).order_by(AuditEntry.id.desc()).limit(limit)
-        if before is not None:
-            query = query.where(AuditEntry.id < before)
+    async def newest(self, limit: int, offset: int = 0) -> Sequence[AuditEntry]:
+        """Newest first; like the team pages, skipped rows are only read from the index."""
+        ids = select(AuditEntry.id).order_by(AuditEntry.id.desc()).limit(limit).offset(offset)
+        query = select(AuditEntry).where(AuditEntry.id.in_(ids)).order_by(AuditEntry.id.desc())
         return (await self._session.scalars(query)).all()
+
+    async def count(self) -> int:
+        query = select(func.count()).select_from(AuditEntry)
+        return (await self._session.execute(query)).scalar_one()
 
 
 class CatalogRepository:

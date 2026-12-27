@@ -33,6 +33,7 @@ from tomato_control.models import (
     Prompt,
     PromptVersion,
 )
+from tomato_control.paging import Page, offset_of
 from tomato_control.repositories import AuditRepository, TeamRepository
 from tomato_control.services import TeamNotFoundError
 
@@ -318,50 +319,55 @@ class EvalService:
             variants = [_variant_report(*row) for row in rows]
         return RunReport(run=run, prompt_name=prompt_name, variants=variants)
 
-    async def items(
-        self, run_id: uuid.UUID, limit: int, after: uuid.UUID | None = None
-    ) -> list[ItemResults]:
-        """A page of the run's items, each with every variant's result; two queries."""
+    async def items(self, run_id: uuid.UUID, limit: int, page: int = 1) -> Page[ItemResults]:
+        """A page of the run's items, each with every variant's result; a fixed number of
+        queries."""
         async with self._sessions() as session:
             run = await session.get(EvalRun, run_id)
             if run is None:
                 raise EvalRunNotFoundError(f"Eval run '{run_id}' does not exist.")
-            query = (
-                select(DatasetItem)
-                .where(DatasetItem.dataset_id == run.dataset_id)
-                .order_by(DatasetItem.id)
-                .limit(limit)
+            of_run = DatasetItem.dataset_id == run.dataset_id
+            items = (
+                await session.scalars(
+                    select(DatasetItem)
+                    .where(of_run)
+                    .order_by(DatasetItem.id)
+                    .limit(limit)
+                    .offset(offset_of(page, limit))
+                )
+            ).all()
+            total = await session.execute(
+                select(func.count()).select_from(DatasetItem).where(of_run)
             )
-            if after is not None:
-                query = query.where(DatasetItem.id > after)
-            page = (await session.scalars(query)).all()
             results = await session.scalars(
                 select(EvalResult).where(
                     EvalResult.run_id == run_id,
-                    EvalResult.item_id.in_([item.id for item in page]),
+                    EvalResult.item_id.in_([item.id for item in items]),
                 )
             )
-            by_item: dict[uuid.UUID, dict[uuid.UUID, EvalResult]] = {item.id: {} for item in page}
+            by_item: dict[uuid.UUID, dict[uuid.UUID, EvalResult]] = {item.id: {} for item in items}
             for result in results:
                 by_item[result.item_id][result.variant_id] = result
-            return [ItemResults(item, by_item[item.id]) for item in page]
+            return Page([ItemResults(item, by_item[item.id]) for item in items], total.scalar_one())
 
     async def list_runs(
-        self, team_id: uuid.UUID, limit: int, before: uuid.UUID | None = None
-    ) -> list[tuple[EvalRun, str]]:
+        self, team_id: uuid.UUID, limit: int, page: int = 1
+    ) -> Page[tuple[EvalRun, str]]:
         async with self._sessions() as session:
             if await TeamRepository(session).get_team(team_id) is None:
                 raise TeamNotFoundError(f"Team '{team_id}' does not exist.")
-            query = (
+            runs = await session.execute(
                 select(EvalRun, Prompt.name)
                 .join(Prompt, Prompt.id == EvalRun.prompt_id)
                 .where(EvalRun.team_id == team_id)
                 .order_by(EvalRun.id.desc())
                 .limit(limit)
+                .offset(offset_of(page, limit))
             )
-            if before is not None:
-                query = query.where(EvalRun.id < before)
-            return [(run, name) for run, name in await session.execute(query)]
+            total = await session.execute(
+                select(func.count()).select_from(EvalRun).where(EvalRun.team_id == team_id)
+            )
+            return Page([(run, name) for run, name in runs], total.scalar_one())
 
     @staticmethod
     async def _version_schemas(

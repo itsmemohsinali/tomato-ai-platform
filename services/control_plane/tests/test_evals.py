@@ -326,11 +326,11 @@ async def test_run_through_the_gateway_reports_per_variant(
     items = (await admin.get(f"/api/v1/eval-runs/{run['id']}/items?limit=20", headers=AUTH)).json()
     rest = (
         await admin.get(
-            f"/api/v1/eval-runs/{run['id']}/items?limit=20&after={items['next_after']}",
+            f"/api/v1/eval-runs/{run['id']}/items?limit=20&page=2",
             headers=AUTH,
         )
     ).json()
-    assert len(items["items"]) == 20 and len(rest["items"]) == 10 and rest["next_after"] is None
+    assert len(items["items"]) == 20 and len(rest["items"]) == 10 and rest["total"] == 30
     assert all(len(item["results"]) == 4 for item in items["items"] + rest["items"])
 
     # Promoting the winner is the audited label move.
@@ -341,6 +341,24 @@ async def test_run_through_the_gateway_reports_per_variant(
     audit = (await admin.get("/api/v1/audit?limit=1", headers=AUTH)).json()["entries"][0]
     assert promoted.json()["labels"] == {"production": 2}
     assert (audit["action"], audit["details"]["to_version"]) == ("prompt.label.set", 2)
+
+
+async def test_run_list_has_numbered_pages_newest_first(
+    admin: httpx.AsyncClient, team_id: uuid.UUID, dataset_id: str, prompt_id: str
+) -> None:
+    created = [(await _create_run(admin, dataset_id, prompt_id)).json()["id"] for _ in range(3)]
+
+    pages = [
+        (
+            await admin.get(
+                f"/api/v1/teams/{team_id}/eval-runs?limit=2&page={number}", headers=AUTH
+            )
+        ).json()
+        for number in (1, 2)
+    ]
+
+    assert [run["id"] for page in pages for run in page["runs"]] == created[::-1]
+    assert [page["total"] for page in pages] == [3, 3]
 
 
 async def test_job_delivered_twice_gives_one_result_and_one_call(

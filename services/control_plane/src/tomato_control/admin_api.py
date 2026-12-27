@@ -17,7 +17,6 @@ from pydantic import BaseModel, Field
 from tomato_common.projection import PromptMessage
 from tomato_control.analytics import (
     AnalyticsUnavailableError,
-    InvalidCursorError,
     SessionNotFoundError,
     TraceNotFoundError,
 )
@@ -32,6 +31,7 @@ from tomato_control.evals import (
 )
 from tomato_control.models import Prompt
 from tomato_control.observability_api import add_observability_routes
+from tomato_control.paging import PageNumber
 from tomato_control.prompt_registry import (
     InvalidPromptError,
     PromptExistsError,
@@ -82,7 +82,6 @@ _ERROR_STATUS: dict[type[Exception], tuple[int, str]] = {
     InvalidEvalRunError: (422, "invalid_eval_run"),
     TraceNotFoundError: (404, "trace_not_found"),
     SessionNotFoundError: (404, "session_not_found"),
-    InvalidCursorError: (422, "invalid_cursor"),
     ProviderNotFoundError: (404, "provider_not_found"),
     GatewayUnavailableError: (503, "gateway_unavailable"),
     AnalyticsUnavailableError: (503, "analytics_unavailable"),
@@ -189,8 +188,8 @@ class AuditEntryView(BaseModel):
 
 class AuditPage(BaseModel):
     entries: list[AuditEntryView]
-    # Pass as `before` to get the next (older) page; None on the last page.
-    next_before: uuid.UUID | None
+    # Entries on all pages together.
+    total: int
 
 
 def _summary(prompt: Prompt, latest: int | None, labels: dict[str, int]) -> PromptSummary:
@@ -263,8 +262,8 @@ def _add_routes(router: APIRouter) -> None:
     async def audit(
         control_plane: ControlPlaneDep,
         limit: Annotated[int, Query(ge=1, le=MAX_AUDIT_PAGE)] = 50,
-        before: uuid.UUID | None = None,
+        page: PageNumber = 1,
     ) -> AuditPage:
-        entries = await control_plane.audit.newest(limit, before)
-        views = [AuditEntryView.model_validate(entry, from_attributes=True) for entry in entries]
-        return AuditPage(entries=views, next_before=views[-1].id if len(views) == limit else None)
+        found = await control_plane.audit.newest(limit, page)
+        views = [AuditEntryView.model_validate(row, from_attributes=True) for row in found.rows]
+        return AuditPage(entries=views, total=found.total)

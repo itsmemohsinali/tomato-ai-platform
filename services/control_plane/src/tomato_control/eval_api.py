@@ -16,6 +16,7 @@ from tomato_control.evals import (
     VariantReport,
 )
 from tomato_control.models import EvalRun
+from tomato_control.paging import PageNumber
 
 MAX_ITEMS_PAGE = 100
 MAX_RUNS_PAGE = 100
@@ -53,8 +54,8 @@ class CreatedEvalRun(EvalRunView):
 
 class EvalRunList(BaseModel):
     runs: list[EvalRunView]
-    # Pass as `before` to get the next (older) page; None on the last page.
-    next_before: uuid.UUID | None
+    # Runs on all pages together.
+    total: int
 
 
 class VariantView(BaseModel):
@@ -101,7 +102,8 @@ class ItemView(BaseModel):
 
 class ItemPage(BaseModel):
     items: list[ItemView]
-    next_after: uuid.UUID | None
+    # Items on all pages together.
+    total: int
 
 
 class Resumed(BaseModel):
@@ -197,12 +199,12 @@ def add_eval_routes(router: APIRouter, actor_dep: Any) -> None:
         team_id: uuid.UUID,
         control_plane: ControlPlaneDep,
         limit: Annotated[int, Query(ge=1, le=MAX_RUNS_PAGE)] = 20,
-        before: uuid.UUID | None = None,
+        page: PageNumber = 1,
     ) -> EvalRunList:
-        runs = await control_plane.evals.list_runs(team_id, limit, before)
+        found = await control_plane.evals.list_runs(team_id, limit, page)
         return EvalRunList(
-            runs=[EvalRunView(**_run_view(run, name)) for run, name in runs],
-            next_before=runs[-1][0].id if len(runs) == limit else None,
+            runs=[EvalRunView(**_run_view(run, name)) for run, name in found.rows],
+            total=found.total,
         )
 
     @router.get("/eval-runs/{run_id}")
@@ -219,9 +221,9 @@ def add_eval_routes(router: APIRouter, actor_dep: Any) -> None:
         run_id: uuid.UUID,
         control_plane: ControlPlaneDep,
         limit: Annotated[int, Query(ge=1, le=MAX_ITEMS_PAGE)] = 20,
-        after: uuid.UUID | None = None,
+        page: PageNumber = 1,
     ) -> ItemPage:
-        page = await control_plane.evals.items(run_id, limit, after)
+        found = await control_plane.evals.items(run_id, limit, page)
         views = [
             ItemView(
                 item_id=entry.item.id,
@@ -233,9 +235,9 @@ def add_eval_routes(router: APIRouter, actor_dep: Any) -> None:
                     for variant_id, result in entry.results.items()
                 },
             )
-            for entry in page
+            for entry in found.rows
         ]
-        return ItemPage(items=views, next_after=views[-1].item_id if len(views) == limit else None)
+        return ItemPage(items=views, total=found.total)
 
     @router.post("/eval-runs/{run_id}/resume")
     async def resume(run_id: uuid.UUID, control_plane: ControlPlaneDep, actor: ActorDep) -> Resumed:

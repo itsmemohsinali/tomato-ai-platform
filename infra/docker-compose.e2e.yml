@@ -17,6 +17,13 @@ services:
   control-plane:
     environment:
       TOMATO_TEST_HOOKS_ENABLED: "true"
+      TOMATO_ADMIN_TOKEN: ${TOMATO_E2E_ADMIN_TOKEN}
+
+  mcp-server:
+    environment:
+      TOMATO_MCP_TOKEN: ${TOMATO_E2E_MCP_TOKEN}
+      TOMATO_MCP_PUBLIC_HOST: proxy
+      TOMATO_ADMIN_TOKEN: ${TOMATO_E2E_ADMIN_TOKEN}
 
   gateway:
     environment:
@@ -46,6 +53,7 @@ services:
       TOMATO_E2E_BASE_URL: http://proxy
       TOMATO_E2E_MOCK_URL: http://mock-provider:8000
       TOMATO_E2E_CLICKHOUSE_URL: http://tomato:${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}@clickhouse:8123/tomato
+      TOMATO_E2E_MCP_TOKEN: ${TOMATO_E2E_MCP_TOKEN}
       # The tests that stop or configure a container touch only containers of this project.
       TOMATO_E2E_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
     volumes:

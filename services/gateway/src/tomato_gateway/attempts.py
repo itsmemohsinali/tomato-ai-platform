@@ -298,6 +298,9 @@ class AttemptRunner:
                 unavailable.add(provider)
                 logger.error("provider_rejected_gateway_credentials", provider=provider)
                 return False
+            case ErrorClass.MODEL_UNAVAILABLE:
+                logger.error("provider_model_unavailable", deployment=deployment.id)
+                return False
             case ErrorClass.RETRYABLE:
                 # A timeout already spent its full budget, and a failed probe reopened the
                 # breaker: in both cases waiting on the same deployment again is wasted time.

@@ -245,7 +245,9 @@ async def _serve_chat(
     ):
         recorder = ledger.shadow_to(candidate, chat_request, MAX_SHADOW_EVENT_BYTES)
     cache_headers = {CACHE_HEADER: ledger.cache_status} if gateway.cache is not None else {}
-    candidates = order_candidates(chat_request, eligible, policy, health.ttft_ms)
+    candidates = order_candidates(
+        chat_request, eligible, policy, health.ttft_ms, gateway.settings.preferred_provider
+    )
     runner = AttemptRunner(
         adapter_for=adapter_for,
         breaker=gateway.breaker,

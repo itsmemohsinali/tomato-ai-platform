@@ -10,6 +10,12 @@ from tomato_gateway.providers.base import Completion, ErrorClass, ProviderAdapte
 from tomato_gateway.schemas import ChatCompletionRequest, TokenUsage
 from tomato_gateway.sse import DONE_MARKER
 
+GEMINI_MODEL_PREFIX = "gemini-"
+# Gemini refuses a conversation whose tool calls lack the signature it issued with them. Calls
+# made by another provider's model have none, and many clients drop it; Google documents this
+# value for those cases.
+_NO_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
 
 class OpenAICompatibleAdapter(ProviderAdapter):
     def _endpoint(self) -> str:
@@ -26,6 +32,9 @@ class OpenAICompatibleAdapter(ProviderAdapter):
     ) -> dict[str, Any]:
         body = request.provider_payload()
         body["model"] = deployment.model_id
+        _prepare_tool_calls(
+            body["messages"], is_gemini=deployment.model_id.startswith(GEMINI_MODEL_PREFIX)
+        )
         if stream:
             body["stream"] = True
             # Usage is always requested so accounting works even when the client did not ask.
@@ -54,3 +63,15 @@ class OpenAICompatibleAdapter(ProviderAdapter):
                     self.name, ErrorClass.RETRYABLE, f"Provider stream error: {chunk['error']}"
                 )
             yield chunk
+
+
+def _prepare_tool_calls(messages: list[dict[str, Any]], *, is_gemini: bool) -> None:
+    """Gemini needs a signature on the first call of each step; other providers must not see
+    the field."""
+    for message in messages:
+        calls = message.get("tool_calls") or []
+        if is_gemini and calls:
+            calls[0].setdefault("extra_content", _NO_SIGNATURE)
+        elif not is_gemini:
+            for call in calls:
+                call.pop("extra_content", None)

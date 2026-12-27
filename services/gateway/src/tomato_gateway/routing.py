@@ -42,10 +42,11 @@ def resolve_candidates(
     policy: RoutePolicy,
     is_available: Callable[[DeploymentConfig], bool],
     ttft_ms: Mapping[str, float],
+    preferred_provider: str | None = None,
 ) -> list[DeploymentConfig]:
     """Order in which deployments are tried for this request."""
     eligible = eligible_deployments(request, catalog, policy, is_available)
-    return order_candidates(request, eligible, policy, ttft_ms)
+    return order_candidates(request, eligible, policy, ttft_ms, preferred_provider)
 
 
 def eligible_deployments(
@@ -75,15 +76,22 @@ def order_candidates(
     eligible: Iterable[DeploymentConfig],
     policy: RoutePolicy,
     ttft_ms: Mapping[str, float],
+    preferred_provider: str | None = None,
 ) -> list[DeploymentConfig]:
     """A known model name comes first, then same-tier deployments, then the other tiers, each
     group ranked by the alias or route strategy; `strict_model` keeps only the named model.
-    Unknown names, including "auto", are ranked by the route strategy."""
+    Unknown names, including "auto", are ranked by the route strategy,
+    after the preferred provider's best-ranked model."""
     strategy = MODEL_ALIASES.get(request.model, policy.strategy)
     ranked = _rank(eligible, strategy, request, ttft_ms)
     requested = [d for d in ranked if request.model in (d.model_id, d.id)]
     if not requested:
-        return ranked
+        if request.model in MODEL_ALIASES:
+            return ranked
+        # Only its best model moves up: when that fails, the next one is another provider's if
+        # the strategy ranks it higher.
+        first = next((d for d in ranked if d.provider == preferred_provider), None)
+        return ranked if first is None else [first, *(d for d in ranked if d is not first)]
     if policy.strict_model:
         return requested
     requested_ids = {d.id for d in requested}

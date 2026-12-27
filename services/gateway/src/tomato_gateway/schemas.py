@@ -36,6 +36,9 @@ class FunctionCall(BaseModel):
 
 
 class ToolCall(BaseModel):
+    # Keeps `extra_content`, where Gemini puts a signature it wants back on the next turn.
+    model_config = ConfigDict(extra="allow")
+
     id: str
     type: Literal["function"] = "function"
     function: FunctionCall

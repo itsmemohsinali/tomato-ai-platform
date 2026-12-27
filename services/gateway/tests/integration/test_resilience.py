@@ -370,6 +370,46 @@ async def test_rejected_gateway_credentials_fall_back_to_another_provider(
     assert openai.call_count == 1
 
 
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (400, "Your credit balance is too low to access the API."),
+        (404, "This model is no longer available to new users."),
+    ],
+)
+@respx.mock
+async def test_no_credit_or_a_retired_model_falls_back_to_another_provider(
+    start_gateway: StartGateway, issue_key: Callable[..., str], status: int, message: str
+) -> None:
+    openai = respx.post(OPENAI_URL).mock(
+        return_value=httpx.Response(status, json={"error": {"message": message}})
+    )
+    _mock_anthropic_ok()
+
+    async with start_gateway(**FAST_RETRIES) as gateway:
+        response = await gateway.post("/v1/chat/completions", json=CHAT, headers=_auth(issue_key))
+
+    assert response.status_code == 200
+    assert response.headers["x-tomato-provider"] == "anthropic"
+    assert openai.call_count == 1
+
+
+@respx.mock
+async def test_the_preferred_provider_is_asked_first_and_the_others_back_it_up(
+    start_gateway: StartGateway, issue_key: Callable[..., str]
+) -> None:
+    _mock_openai_ok()
+    anthropic = _mock_anthropic_ok()
+
+    async with start_gateway(preferred_provider="anthropic", **FAST_RETRIES) as gateway:
+        first = await gateway.post("/v1/chat/completions", json=CHAT, headers=_auth(issue_key))
+        anthropic.mock(return_value=_status(429))
+        second = await gateway.post("/v1/chat/completions", json=CHAT, headers=_auth(issue_key))
+
+    assert first.headers["x-tomato-provider"] == "anthropic"
+    assert second.headers["x-tomato-provider"] == "openai"
+
+
 @respx.mock
 async def test_rejected_credentials_everywhere_return_502(
     start_gateway: StartGateway, issue_key: Callable[..., str]

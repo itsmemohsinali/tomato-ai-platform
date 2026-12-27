@@ -8,7 +8,7 @@ import respx
 
 from tomato_common.projection import DeploymentConfig, ProviderConfig
 from tomato_gateway.providers.anthropic import ANTHROPIC_VERSION, AnthropicAdapter
-from tomato_gateway.providers.base import ErrorClass, ProviderError
+from tomato_gateway.providers.base import ErrorClass, ProviderError, classify_status
 from tomato_gateway.providers.openai_compatible import OpenAICompatibleAdapter
 from tomato_gateway.schemas import ChatCompletionRequest
 
@@ -282,3 +282,64 @@ async def test_anthropic_stream_rebuilds_characters_split_across_network_reads(
     chunks = await _collect(anthropic_adapter.stream(make_request(stream=True), make_deployment()))
 
     assert chunks[1]["choices"][0]["delta"] == {"content": HINDI_AND_EMOJI}
+
+
+SIGNED = {"google": {"thought_signature": "sig-1"}}
+UNSIGNED = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
+def _tool_call(number: int, **extra: Any) -> dict[str, Any]:
+    function = {"name": "get_order", "arguments": "{}"}
+    return {"id": f"call-{number}", "type": "function", "function": function, **extra}
+
+
+@pytest.mark.parametrize(
+    ("model_id", "expected"),
+    [
+        # Its own signature is returned; the first call of a step without one is marked.
+        ("gemini-3.5-flash-lite", [SIGNED, UNSIGNED, None]),
+        ("gpt-4.1-mini", [None, None, None]),
+    ],
+)
+@respx.mock
+async def test_tool_call_signatures_reach_gemini_only(
+    openai_adapter: OpenAICompatibleAdapter,
+    make_deployment: DeploymentFactory,
+    make_request: RequestFactory,
+    model_id: str,
+    expected: list[dict[str, Any] | None],
+) -> None:
+    route = respx.post(OPENAI_URL).mock(return_value=httpx.Response(200, json={"choices": []}))
+    messages = [
+        {"role": "user", "content": "Where are my orders?"},
+        {"role": "assistant", "tool_calls": [_tool_call(1, extra_content=SIGNED)]},
+        {"role": "tool", "tool_call_id": "call-1", "content": "{}"},
+        {"role": "assistant", "tool_calls": [_tool_call(2), _tool_call(3)]},
+        {"role": "tool", "tool_call_id": "call-2", "content": "{}"},
+        {"role": "tool", "tool_call_id": "call-3", "content": "{}"},
+    ]
+
+    await openai_adapter.complete(
+        make_request(messages=messages), make_deployment(model_id=model_id, provider="openai")
+    )
+
+    sent = orjson.loads(route.calls.last.request.content)["messages"]
+    calls = [call for message in sent for call in message.get("tool_calls", [])]
+    assert [call.get("extra_content") for call in calls] == expected
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "expected"),
+    [
+        (400, "Your credit balance is too low to access the API.", ErrorClass.FATAL_PROVIDER),
+        (400, "API key not valid. Please pass a valid API key.", ErrorClass.FATAL_PROVIDER),
+        (402, "Insufficient credits", ErrorClass.FATAL_PROVIDER),
+        (404, "This model is no longer available.", ErrorClass.MODEL_UNAVAILABLE),
+        (400, "messages: field required", ErrorClass.FATAL_CLIENT),
+        (422, "bad value", ErrorClass.FATAL_CLIENT),
+    ],
+)
+def test_only_the_callers_own_mistakes_are_client_errors(
+    status: int, message: str, expected: ErrorClass
+) -> None:
+    assert classify_status(status, message) is expected

@@ -20,6 +20,9 @@ from tomato_gateway.sse import iter_sse_data
 MAX_ERROR_BODY_BYTES = 2_048
 # How OpenAI-compatible APIs and Anthropic word a prompt that is longer than the model's window.
 CONTEXT_LENGTH_MARKERS = ("context_length_exceeded", "maximum context length", "prompt is too long")
+# Some providers answer 400 when the gateway's own account is at fault: no credit left
+# (Anthropic) or a wrong key (Gemini). The caller did nothing wrong, so another provider is tried.
+ACCOUNT_FAULT_MARKERS = ("credit balance is too low", "api key not valid", "api_key_invalid")
 
 
 class ErrorClass(StrEnum):
@@ -27,12 +30,18 @@ class ErrorClass(StrEnum):
     RATE_LIMITED = "rate_limited"
     FATAL_CLIENT = "fatal_client"
     FATAL_PROVIDER = "fatal_provider"
+    # The provider no longer offers this model; its other models may still answer.
+    MODEL_UNAVAILABLE = "model_unavailable"
 
 
-def classify_status(status_code: int) -> ErrorClass:
+def classify_status(status_code: int, detail: str = "") -> ErrorClass:
     if status_code == 429:
         return ErrorClass.RATE_LIMITED
-    if status_code in (401, 403):
+    if status_code in (401, 402, 403):
+        return ErrorClass.FATAL_PROVIDER
+    if status_code == 404:
+        return ErrorClass.MODEL_UNAVAILABLE
+    if status_code == 400 and any(marker in detail.lower() for marker in ACCOUNT_FAULT_MARKERS):
         return ErrorClass.FATAL_PROVIDER
     if status_code == 408 or status_code >= 500:
         return ErrorClass.RETRYABLE
@@ -196,7 +205,7 @@ class ProviderAdapter(ABC):
         detail = body[:MAX_ERROR_BODY_BYTES].decode(errors="replace")
         return ProviderError(
             self.name,
-            classify_status(status_code),
+            classify_status(status_code, detail),
             f"Provider '{self.name}' returned HTTP {status_code}: {detail}",
             status_code=status_code,
             retry_after_s=_parse_retry_after(headers.get("retry-after")),

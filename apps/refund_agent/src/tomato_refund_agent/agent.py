@@ -208,6 +208,8 @@ class Agent:
                     "id": call.id,
                     "type": "function",
                     "function": {"name": call.function.name, "arguments": call.function.arguments},
+                    # Provider extras, such as the signature Gemini wants back.
+                    **(call.model_extra or {}),
                 }
                 for call in reply.tool_calls
                 if call.type == "function"

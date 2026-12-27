@@ -20,6 +20,7 @@ services:
   gateway:
     environment:
       TOMATO_TEI_URL: ""
+      TOMATO_PREFERRED_PROVIDER: ""
       TOMATO_PROVIDER_API_KEYS__OPENAI: mock
       TOMATO_PROVIDER_API_KEYS__ANTHROPIC: mock
       TOMATO_PROVIDER_API_KEYS__GEMINI: mock

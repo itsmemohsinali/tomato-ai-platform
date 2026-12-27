@@ -115,7 +115,7 @@ async def test_reimporting_the_seed_is_idempotent(
 
     async with engine.connect() as connection:
         deployment_count = await connection.scalar(text("SELECT count(*) FROM deployments"))
-    assert deployment_count == 6
+    assert deployment_count == 8
 
 
 async def test_test_hooks_do_not_exist_when_disabled(

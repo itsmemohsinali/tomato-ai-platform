@@ -34,6 +34,9 @@ class GatewaySettings(BaseSettings):
     jwt_public_keys: dict[str, str] = Field(min_length=1)
 
     provider_api_keys: dict[str, SecretStr] = Field(default_factory=dict)
+    # Asked first when neither the request nor an alias names a model; the route's strategy picks
+    # among its models and orders everyone else behind it. Unset: the strategy decides alone.
+    preferred_provider: str | None = None
     provider_connect_timeout_s: float = Field(default=2.0, gt=0)
     provider_max_connections: int = Field(default=200, gt=0)
     provider_check_timeout_s: float = Field(default=5.0, gt=0)

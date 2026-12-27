@@ -414,3 +414,62 @@ def test_strict_model_has_no_effect_on_auto(
     )
 
     assert _ids(candidates) == ["a/cheap", "b/mid", "c/best"]
+
+
+@pytest.mark.parametrize(
+    ("model", "strategy", "expected"),
+    [
+        # The preferred provider's model first, then everyone else by the strategy.
+        ("auto", RoutingStrategy.CHEAPEST, ["c/best", "a/cheap", "b/mid"]),
+        ("auto", RoutingStrategy.BEST_QUALITY, ["c/best", "b/mid", "a/cheap"]),
+        # An alias or a named model is the caller's own choice.
+        ("tomato-cheap", RoutingStrategy.BEST_QUALITY, ["a/cheap", "b/mid", "c/best"]),
+        ("mid", RoutingStrategy.CHEAPEST, ["b/mid", "a/cheap", "c/best"]),
+    ],
+)
+def test_preferred_provider_goes_first_unless_the_request_chooses(
+    catalog: CatalogConfig,
+    make_request: RequestFactory,
+    model: str,
+    strategy: RoutingStrategy,
+    expected: list[str],
+) -> None:
+    candidates = resolve_candidates(
+        make_request(model=model),
+        catalog,
+        RoutePolicy(strategy=strategy),
+        _all_available,
+        NO_TTFT,
+        preferred_provider="c",
+    )
+
+    assert _ids(candidates) == expected
+
+
+def test_only_the_best_model_of_the_preferred_provider_moves_up(
+    catalog: CatalogConfig, make_request: RequestFactory, make_deployment: DeploymentFactory
+) -> None:
+    second = make_deployment(
+        id="c/second",
+        provider="c",
+        model_id="second",
+        prices=TokenPrices(input=800, output=800, cached_input=80),
+    )
+    larger = catalog.model_copy(update={"deployments": (*catalog.deployments, second)})
+
+    candidates = resolve_candidates(
+        make_request(model="auto", max_tokens=100_000), larger, POLICY, _all_available, NO_TTFT, "c"
+    )
+
+    assert _ids(candidates) == ["c/second", "a/cheap", "b/mid", "c/best"]
+
+
+@pytest.mark.parametrize("preferred", ["", "unknown"])
+def test_a_preferred_provider_that_cannot_serve_changes_nothing(
+    catalog: CatalogConfig, make_request: RequestFactory, preferred: str
+) -> None:
+    candidates = resolve_candidates(
+        make_request(model="auto"), catalog, POLICY, _all_available, NO_TTFT, preferred
+    )
+
+    assert _ids(candidates) == ["a/cheap", "b/mid", "c/best"]

@@ -8,14 +8,14 @@ Items 8–12 list everything in [FINAL_DAY_PLAN.md](FINAL_DAY_PLAN.md) that cann
 
 | # | Question | Status | Blocks |
 |---|---|---|---|
-| 1 | Gemini is listed but has no key | Open, **before submission** | Chaos test on two providers |
+| 1 | Gemini is listed but has no key | **Closed (2026-12-27):** the live gateway has a Gemini key | Chaos test on two providers |
 | 2 | Postman contract collection | Open, build at the end if needed | Nothing |
 | 3 | Public-key endpoint (JWKS) | Open | Nothing |
 | 4 | Meaning match (semantic layer of the M4 cache) | **Closed (2026-12-27):** built, see [M4_PLAN.md](M4_PLAN.md) §8 | Nothing |
 | 5 | How to test the meaning match on this machine | **Closed (2026-12-27):** real model in a throwaway environment; no vector search needed ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)) | Nothing |
 | 6 | Compose end-to-end suites | **Closed:** 22 of 22 passed on the server on 2026-12-27 | Final proof |
 | 7 | Blocked topics by meaning (M5b) | **Closed (2026-12-27):** measured and left out, it refuses normal questions | Nothing |
-| 8 | Real LLM provider keys | Open, **before submission** | Real eval report (M6), real agent behaviour (M8), shadow quality (G3), judge scorer, real fallback |
+| 8 | Real LLM provider keys | **Partly closed (2026-12-27):** Gemini answers on the live gateway, and the refund agent handled 7 of 7 cases with it. The Anthropic key is set but its account has no credit yet | Real eval report (M6), shadow quality (G3), judge scorer, fallback between two companies |
 | 9 | A real Redis 8 (pub/sub between processes, real latency) | Open, **before submission** | "Promote within 1 s" live proof (M6), live config push, load-test numbers (G2) |
 | 10 | A ClickHouse server for the live demo | Open, **before the presentation** | Dashboard, traces and sessions shown live by a deployed stack (M7, G1) |
 | 11 | The TEI embedding server | In compose for the cache since 2026-12-27; its first run on the Docker host is open, **before submission** | Embedding-similarity scorer (M6), shadow similarity (G3) |

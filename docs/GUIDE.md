@@ -272,14 +272,15 @@ Each dataset line is `{"variables": {...}, "expected": ..., "tags": [...]}`. The
 
 A customer-support agent that uses the platform like any team: every LLM call goes through the gateway with its route, prompt and session id. The money rules (48-hour window, valid reason, never more than the order total, above ₹1,000 only by escalation, one refund per idempotency key) are enforced in code, whatever the model asks. A chat is bound to one customer, so other customers' orders are "not found".
 
-```bash
-# once: a team for the agent, its route and its prompt (label it production)
-tomato-control create-team --name "Refund agent"            # prints team_id and api_key
-tomato-control set-route $TEAM_ID refund-agent --policy '{"strategy": "cheapest"}'
-#   then POST infra/seed/agent/refund-agent.v1.json as a version of prompt `refund-agent`
-#   and put the api_key in .env as TOMATO_AGENT_API_KEY
-docker compose --env-file .env -f infra/docker-compose.yml --profile agent up -d --build
+Next to a running stack, one command creates its team, route, prompt and sample orders, saves its key in `.env`, starts it and asks it one question. It is safe to run again:
 
+```bash
+bash infra/start-agent.sh
+```
+
+Talk to it on the **Agent chat** page of the Admin UI, or over HTTP on the same machine:
+
+```bash
 curl -X POST localhost:8010/agent/sessions -d '{"customer_id": "CUST-01"}' -H 'Content-Type: application/json'
 curl -X POST localhost:8010/agent/sessions/$SESSION/messages -H 'Content-Type: application/json' \
   -d '{"text": "My order TMT-2001 came very late. Please refund ₹200."}'
@@ -497,12 +498,13 @@ Eval run from that live check (`refund-decision`, 30 cases, **mock providers**; 
 
 ## Known limitations
 
-- **Mock providers only.** No real provider key has been used. Eval accuracy, agent behaviour and shadow agreement on mocks prove the plumbing, not quality ([open question 8](OPEN_QUESTIONS.md)).
+- **Mostly mock providers.** Chat, streaming, tool calls and the refund agent were checked with real Gemini on the live gateway (2026-12-27). Eval accuracy, shadow agreement and the load test come from mocks: they prove the plumbing, not quality ([open question 8](OPEN_QUESTIONS.md)).
+- **The refund agent does not check that a "missing" item was part of the order.** It believes the customer about the item; the refund still never exceeds what the order allows.
 - **Blocked topics by meaning (M5b)** were measured and left out: the model refused normal questions such as "Do you sell non alcoholic drinks?" for `alcohol` (question 7).
 - **Config push between running gateways** needs real Redis pub/sub. Locally a promote reaches a gateway that has not cached the team at once; an already-warm gateway gets it after a restart or `project-all` (question 9).
 - **Still to do on the server:** the security scans (question 12).
 - **Cut for time:** admin users and roles (one admin token instead), the outbox relay, the judge and embedding eval scorers, Grafana dashboards, a prompt diff view, A/B routing, the Postman collection and the JWKS endpoint. The list with what happens instead is in [FINAL_DAY_PLAN.md §6](FINAL_DAY_PLAN.md).
-- Gemini is listed as a provider but has no key yet (question 1).
+- OpenAI is listed as a provider but has no key on the live site.
 
 ## Development
 

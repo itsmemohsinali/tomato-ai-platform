@@ -73,6 +73,17 @@
   --shadow-*: initial;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-menu: 0 8px 24px rgb(0 0 0 / 0.1);
+
+  /* Moves the dots of a dashed line (25 units apart) one step along it, for ever. */
+  --animate-flow: flow 2.4s linear infinite;
+  @keyframes flow {
+    from {
+      stroke-dashoffset: 25;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
 }
 
 body {

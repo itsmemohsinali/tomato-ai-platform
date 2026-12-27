@@ -1,8 +1,9 @@
 import { ChartLine, Route, Wallet, type LucideIcon } from "lucide-react";
 
 import { Brand, Muted } from "@/components/ui";
+import { testLogin } from "@/lib/config";
 
-import { DotTomato } from "./dot-tomato";
+import { GatewayArt } from "./gateway-art";
 import { LoginForm } from "./login-form";
 
 const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
@@ -21,12 +22,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <h1 className="text-title font-medium">Welcome back</h1>
           <Muted>Sign in to manage teams, budgets, prompts and traces.</Muted>
           <div className="mt-5">
-            <LoginForm expired={expired === "1"} />
+            <LoginForm expired={expired === "1"} testLogin={testLogin()} />
           </div>
         </div>
       </div>
       <aside className="hidden flex-col items-center justify-center gap-6 border-l border-line bg-sidebar p-8 lg:flex">
-        <DotTomato />
+        <GatewayArt />
         <h2 className="text-center text-title font-medium">
           One gateway for every model your teams use
         </h2>

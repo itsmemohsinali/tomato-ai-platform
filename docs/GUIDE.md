@@ -350,7 +350,9 @@ reaches all of them.
 
 Settings (server-side only): `TOMATO_CONTROL_PLANE_URL`, `TOMATO_AGENT_URL`, and
 `TOMATO_UI_MOCK_PROVIDERS=true` to say "mock providers" on every screen while the catalog points at
-the mock provider. Local development:
+the mock provider. On a public demo, `TOMATO_UI_SHOW_TEST_LOGIN=true` prints the username and
+password on the login page with a button that uses them; anyone who opens the page can then sign in,
+so it is off by default. Local development:
 
 ```bash
 cd apps/admin-ui && npm ci

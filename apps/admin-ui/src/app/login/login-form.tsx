@@ -3,21 +3,22 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { Button, Field, Input, Notice, PasswordInput } from "@/components/ui";
+import { Button, Field, Input, Mono, Notice, PasswordInput, Well } from "@/components/ui";
 import { send } from "@/lib/client";
 
-export function LoginForm({ expired }: { expired: boolean }) {
+type Login = { username: string; password: string };
+
+export function LoginForm({ expired, testLogin }: { expired: boolean; testLogin: Login | null }) {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function signIn(login: Login) {
     setBusy(true);
     setError(null);
-    const outcome = await send("POST", "/bff/session", { username, password });
+    const outcome = await send("POST", "/bff/session", login);
     setBusy(false);
     if (!outcome.ok) {
       setError(outcome.message);
@@ -26,6 +27,17 @@ export function LoginForm({ expired }: { expired: boolean }) {
     setPassword("");
     router.replace("/");
     router.refresh();
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void signIn({ username, password });
+  }
+
+  function signInAsTester(login: Login) {
+    setUsername(login.username);
+    setPassword(login.password);
+    void signIn(login);
   }
 
   return (
@@ -58,6 +70,20 @@ export function LoginForm({ expired }: { expired: boolean }) {
       >
         Sign in
       </Button>
+      {testLogin && (
+        <Well label="Test login">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Username <Mono>{testLogin.username}</Mono>
+              <br />
+              Password <Mono>{testLogin.password}</Mono>
+            </span>
+            <Button variant="secondary" disabled={busy} onClick={() => signInAsTester(testLogin)}>
+              Use test login
+            </Button>
+          </div>
+        </Well>
+      )}
     </form>
   );
 }

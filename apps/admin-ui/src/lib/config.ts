@@ -20,3 +20,9 @@ export function adminLogin(): { username: string; password: string; token: strin
   const token = process.env.TOMATO_ADMIN_TOKEN ?? "";
   return username && password && token ? { username, password, token } : null;
 }
+
+/** The sign-in pair to print on the login page; only a public demo turns this on. */
+export function testLogin(): { username: string; password: string } | null {
+  const login = process.env.TOMATO_UI_SHOW_TEST_LOGIN === "true" ? adminLogin() : null;
+  return login && { username: login.username, password: login.password };
+}

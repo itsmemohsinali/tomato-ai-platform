@@ -1,9 +1,19 @@
 "use client";
 
+import { Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { Notice, buttonClass, inputClass } from "@/components/ui";
+import {
+  Button,
+  Columns,
+  Field,
+  FileInput,
+  FormMessage,
+  Input,
+  Muted,
+  type Message,
+} from "@/components/ui";
 import { send } from "@/lib/client";
 
 const MAX_BYTES = 5_000_000;
@@ -12,7 +22,7 @@ export function DatasetUpload({ teamId }: { teamId: string }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -44,37 +54,32 @@ export function DatasetUpload({ teamId }: { teamId: string }) {
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <p className="text-sm text-stone-500">
+      <Muted>
         JSONL, one <code>{'{"variables": {...}, "expected": ..., "tags": [...]}'}</code> per line.
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">
-          <span className="mb-1 block text-stone-500">Name</span>
-          <input
+      </Muted>
+      <Columns count={2}>
+        <Field label="Name">
+          <Input
             required
             maxLength={64}
             pattern="[a-z0-9][a-z0-9\-]{0,63}"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className={inputClass}
             placeholder="refund-cases"
           />
-        </label>
-        <label className="text-sm">
-          <span className="mb-1 block text-stone-500">File</span>
-          <input
+        </Field>
+        <Field label="File">
+          <FileInput
             required
-            type="file"
             accept=".jsonl,.ndjson,application/x-ndjson"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="block w-full text-sm"
           />
-        </label>
-      </div>
-      {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <button type="submit" disabled={busy || !file} className={buttonClass}>
+        </Field>
+      </Columns>
+      <FormMessage message={message} />
+      <Button type="submit" busy={busy} disabled={!file} icon={Upload}>
         Upload dataset
-      </button>
+      </Button>
     </form>
   );
 }

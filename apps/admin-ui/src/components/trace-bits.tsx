@@ -1,98 +1,94 @@
-import { Badge, StatusBadge, Table, Td, TextLink } from "@/components/ui";
+import { Badge, Muted, StatusBadge, Table, Td, TextLink, type Column } from "@/components/ui";
 import { formatInr, formatMs, formatTime } from "@/lib/format";
 import type { TraceAttempt, TraceSummary } from "@/lib/types";
 
 export function CacheBadge({ cache }: { cache: string }) {
   if (!cache || cache === "miss" || cache === "bypass") {
-    return <span className="text-stone-400">{cache || "—"}</span>;
+    return <span className="text-ink-muted">{cache || "—"}</span>;
   }
-  return <Badge tone="good">{cache}</Badge>;
+  return <Badge tone="success">{cache}</Badge>;
 }
 
-export function TraceRow({ trace, showTeam = true }: { trace: TraceSummary; showTeam?: boolean }) {
-  return (
-    <tr>
-      <Td className="text-xs text-stone-500">{formatTime(trace.ts)}</Td>
-      {showTeam && (
-        <Td>
-          {trace.team_name || (
-            <span className="font-mono text-xs">{trace.team_id.slice(0, 8)}</span>
-          )}
-        </Td>
-      )}
-      <Td>{trace.route}</Td>
-      <Td>
-        <span className="text-xs">
-          {trace.served_provider
-            ? `${trace.served_provider} · ${trace.served_model}`
-            : trace.requested_model || "—"}
-        </span>
-        {trace.fallback_used && (
-          <span className="ml-1">
-            <Badge tone="warn">fallback</Badge>
-          </span>
-        )}
-      </Td>
-      <Td>
-        <StatusBadge code={trace.status_code} />
-        {trace.error_code && (
-          <span className="ml-1 font-mono text-xs text-stone-500">{trace.error_code}</span>
-        )}
-      </Td>
-      <Td className="tabular-nums">{formatMs(trace.latency_ms)}</Td>
-      <Td className="tabular-nums">{trace.prompt_tokens + trace.completion_tokens}</Td>
-      <Td className="tabular-nums">{formatInr(trace.cost_micro_inr)}</Td>
-      <Td>
-        <CacheBadge cache={trace.cache} />
-      </Td>
-      <Td>
-        <TextLink href={`/traces/${encodeURIComponent(trace.trace_id)}`}>Open</TextLink>
-      </Td>
-    </tr>
-  );
-}
-
-export const TRACE_HEAD = [
+const TRACE_HEAD: Column[] = [
   "Time",
   "Team",
   "Route",
   "Served by",
   "Status",
-  "Latency",
-  "Tokens",
-  "Cost",
+  { label: "Latency", numeric: true },
+  { label: "Tokens", numeric: true },
+  { label: "Cost", numeric: true },
   "Cache",
   "",
 ];
 
-const OUTCOME_TONE: Record<string, "good" | "bad" | "warn" | "neutral"> = {
-  succeeded: "good",
-  failed: "bad",
-  chaos_failed: "bad",
-  timeout: "bad",
+export function TraceTable({ traces }: { traces: TraceSummary[] }) {
+  return (
+    <Table head={TRACE_HEAD} empty={traces.length === 0 && "No requests match these filters."}>
+      {traces.map((trace) => (
+        <tr key={trace.trace_id}>
+          <Td look="muted">{formatTime(trace.ts)}</Td>
+          <Td look={trace.team_name ? "plain" : "mono"}>
+            {trace.team_name || trace.team_id.slice(0, 8)}
+          </Td>
+          <Td>{trace.route}</Td>
+          <Td>
+            <span className="inline-flex items-center gap-2">
+              {trace.served_provider
+                ? `${trace.served_provider} · ${trace.served_model}`
+                : trace.requested_model || "—"}
+              {trace.fallback_used && <Badge tone="warning">fallback</Badge>}
+            </span>
+          </Td>
+          <Td>
+            <span className="inline-flex items-center gap-2">
+              <StatusBadge code={trace.status_code} />
+              {trace.error_code && (
+                <span className="font-mono text-xs text-ink-muted">{trace.error_code}</span>
+              )}
+            </span>
+          </Td>
+          <Td numeric>{formatMs(trace.latency_ms)}</Td>
+          <Td numeric>{trace.prompt_tokens + trace.completion_tokens}</Td>
+          <Td numeric>{formatInr(trace.cost_micro_inr)}</Td>
+          <Td>
+            <CacheBadge cache={trace.cache} />
+          </Td>
+          <Td>
+            <TextLink href={`/traces/${encodeURIComponent(trace.trace_id)}`}>Open</TextLink>
+          </Td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+const OUTCOME_TONE: Record<string, "success" | "danger" | "neutral"> = {
+  succeeded: "success",
+  failed: "danger",
+  chaos_failed: "danger",
+  timeout: "danger",
   skipped: "neutral",
 };
 
 export function AttemptList({ attempts }: { attempts: TraceAttempt[] }) {
   if (attempts.length === 0) {
-    return (
-      <p className="text-sm text-stone-500">
-        No provider was called (answered from cache or refused before routing).
-      </p>
-    );
+    return <Muted>No provider was called (answered from cache or refused before routing).</Muted>;
   }
   return (
-    <Table head={["#", "Deployment", "Outcome", "Error", "Status", "Latency"]}>
+    <Table
+      head={["#", "Deployment", "Outcome", "Error", "Status", { label: "Latency", numeric: true }]}
+    >
       {attempts.map((attempt, index) => (
         <tr key={index}>
-          <Td className="text-stone-500">{index + 1}</Td>
-          <Td className="font-mono text-xs">{attempt.deployment}</Td>
+          <Td look="muted">{index + 1}</Td>
+          <Td look="mono">{attempt.deployment}</Td>
           <Td>
             <Badge tone={OUTCOME_TONE[attempt.outcome] ?? "neutral"}>{attempt.outcome}</Badge>
           </Td>
-          <Td className="font-mono text-xs">{attempt.error_class ?? "—"}</Td>
+          <Td look="mono">{attempt.error_class ?? "—"}</Td>
           <Td>{attempt.status_code ?? "—"}</Td>
-          <Td className="tabular-nums">{formatMs(attempt.latency_ms)}</Td>
+          <Td numeric>{formatMs(attempt.latency_ms)}</Td>
         </tr>
       ))}
     </Table>

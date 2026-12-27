@@ -1,3 +1,4 @@
+import { Activity, Hash, IndianRupee, Timer } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { AttemptList, CacheBadge } from "@/components/trace-bits";
@@ -5,9 +6,12 @@ import {
   AnalyticsUnavailable,
   Badge,
   Card,
+  Columns,
   Mono,
+  Muted,
   PageHeader,
-  Stat,
+  Stack,
+  StatCard,
   StatusBadge,
   TextLink,
 } from "@/components/ui";
@@ -58,49 +62,59 @@ export default async function SessionPage({
           </>
         }
       />
-      <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Stat label="LLM calls" value={session.calls} />
-        <Stat label="Cost" value={formatInr(session.cost_micro_inr)} />
-        <Stat label="Tokens" value={session.tokens} />
-        <Stat label="Time in LLM calls" value={formatMs(session.latency_ms)} />
-      </div>
-      {session.steps.length < session.calls && (
-        <p className="mb-4 text-sm text-stone-500">
-          Showing the first {session.steps.length} calls.
-        </p>
-      )}
-      <ol className="space-y-4">
-        {session.steps.map((step, index) => (
-          <li key={step.trace_id}>
-            <Card
-              title={`Step ${index + 1} · ${step.route}`}
-              actions={
-                <TextLink href={`/traces/${encodeURIComponent(step.trace_id)}`}>
-                  View trace
-                </TextLink>
-              }
-            >
-              <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
-                <span className="text-stone-500">{formatTime(step.ts)}</span>
-                <StatusBadge code={step.status_code} />
-                <span>
-                  {step.served_provider ? `${step.served_provider} · ${step.served_model}` : "—"}
-                </span>
-                {step.fallback_used && <Badge tone="warn">fallback</Badge>}
-                <CacheBadge cache={step.cache} />
-                <span className="tabular-nums">{formatMs(step.latency_ms)}</span>
-                <span className="tabular-nums">{formatInr(step.cost_micro_inr)}</span>
-                {step.prompt_name && (
-                  <Badge tone="accent">
-                    {step.prompt_name} v{step.prompt_version}
-                  </Badge>
-                )}
-              </div>
-              <AttemptList attempts={step.attempts} />
-            </Card>
-          </li>
-        ))}
-      </ol>
+      <Stack>
+        <Columns count={4}>
+          <StatCard label="LLM calls" icon={Activity} tone="purple" value={session.calls} />
+          <StatCard
+            label="Cost"
+            icon={IndianRupee}
+            tone="orange"
+            value={formatInr(session.cost_micro_inr)}
+          />
+          <StatCard label="Tokens" icon={Hash} tone="blue" value={session.tokens} />
+          <StatCard
+            label="Time in LLM calls"
+            icon={Timer}
+            tone="green"
+            value={formatMs(session.latency_ms)}
+          />
+        </Columns>
+        {session.steps.length < session.calls && (
+          <Muted>Showing the first {session.steps.length} calls.</Muted>
+        )}
+        <ol className="space-y-3">
+          {session.steps.map((step, index) => (
+            <li key={step.trace_id}>
+              <Card
+                title={`Step ${index + 1} · ${step.route}`}
+                actions={
+                  <TextLink href={`/traces/${encodeURIComponent(step.trace_id)}`}>
+                    View trace
+                  </TextLink>
+                }
+              >
+                <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-ink-muted">{formatTime(step.ts)}</span>
+                  <StatusBadge code={step.status_code} />
+                  <span>
+                    {step.served_provider ? `${step.served_provider} · ${step.served_model}` : "—"}
+                  </span>
+                  {step.fallback_used && <Badge tone="warning">fallback</Badge>}
+                  <CacheBadge cache={step.cache} />
+                  <span>{formatMs(step.latency_ms)}</span>
+                  <span>{formatInr(step.cost_micro_inr)}</span>
+                  {step.prompt_name && (
+                    <Badge tone="accent">
+                      {step.prompt_name} v{step.prompt_version}
+                    </Badge>
+                  )}
+                </div>
+                <AttemptList attempts={step.attempts} />
+              </Card>
+            </li>
+          ))}
+        </ol>
+      </Stack>
     </>
   );
 }

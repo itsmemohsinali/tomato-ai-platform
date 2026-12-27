@@ -344,6 +344,10 @@ writes go to the UI's own `/bff/*` routes, which add the token and refuse reques
 origin. The token never reaches page JavaScript, and the control plane needs no CORS for the UI.
 Responses carry a CSP with `frame-ancestors 'none'`, `nosniff` and a referrer policy.
 
+Every screen takes its look from the design tokens in `src/app/globals.css` and the components in
+`src/components/ui`; lint refuses raw form and table elements in screens, so one change there
+reaches all of them.
+
 Settings (server-side only): `TOMATO_CONTROL_PLANE_URL`, `TOMATO_AGENT_URL`, and
 `TOMATO_UI_MOCK_PROVIDERS=true` to say "mock providers" on every screen while the catalog points at
 the mock provider. Local development:

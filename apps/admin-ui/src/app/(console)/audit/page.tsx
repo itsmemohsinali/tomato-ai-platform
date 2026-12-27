@@ -1,6 +1,4 @@
-import Link from "next/link";
-
-import { Card, PageHeader, Table, Td, secondaryButtonClass } from "@/components/ui";
+import { Card, Mono, PageHeader, Pager, Table, Td } from "@/components/ui";
 import { controlPlane } from "@/lib/api";
 import { formatTime } from "@/lib/format";
 import { uuidOrUndefined } from "@/lib/params";
@@ -23,34 +21,30 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/audit">
       <Card>
         <Table
           head={["Time", "Actor", "Action", "Target", "Details"]}
-          empty={page.entries.length === 0}
+          empty={page.entries.length === 0 && "No changes recorded yet."}
         >
           {page.entries.map((entry) => (
             <tr key={entry.id}>
-              <Td className="text-xs text-stone-500">{formatTime(entry.at)}</Td>
+              <Td look="muted">{formatTime(entry.at)}</Td>
               <Td>{entry.actor}</Td>
-              <Td className="font-mono text-xs">{entry.action}</Td>
-              <Td className="text-xs">
-                {entry.target_type} <span className="font-mono">{entry.target_id.slice(0, 8)}</span>
+              <Td look="mono">{entry.action}</Td>
+              <Td>
+                {entry.target_type} <Mono>{entry.target_id.slice(0, 8)}</Mono>
               </Td>
-              <Td className="max-w-lg whitespace-normal break-all font-mono text-xs text-stone-600">
+              <Td look="mono" wrap>
                 {JSON.stringify(entry.details)}
               </Td>
             </tr>
           ))}
         </Table>
-        <div className="mt-4 flex justify-end gap-2">
-          {before && (
-            <Link href="/audit" className={secondaryButtonClass}>
-              Newest
-            </Link>
-          )}
-          {page.next_before && (
-            <Link href={`/audit?before=${page.next_before}`} className={secondaryButtonClass}>
-              Older →
-            </Link>
-          )}
-        </div>
+        <Pager
+          first={before ? { href: "/audit", label: "Newest" } : undefined}
+          next={
+            page.next_before
+              ? { href: `/audit?before=${page.next_before}`, label: "Older →" }
+              : undefined
+          }
+        />
       </Card>
     </>
   );

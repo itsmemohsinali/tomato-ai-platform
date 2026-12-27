@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { Notice, buttonClass, inputClass } from "@/components/ui";
+import { Button, Field, FormMessage, Muted, Select, Stack, type Message } from "@/components/ui";
 import { send } from "@/lib/client";
 
 const COMMON_LABELS = ["production", "staging"];
@@ -21,11 +21,11 @@ export function LabelControls({
   const names = Array.from(new Set([...COMMON_LABELS, ...Object.keys(labels)]));
   const [label, setLabel] = useState("production");
   const [version, setVersion] = useState(versions.at(-1) ?? 1);
-  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (versions.length === 0) {
-    return <p className="text-sm text-stone-500">Add a version first.</p>;
+    return <Muted>Add a version first.</Muted>;
   }
 
   async function move() {
@@ -54,47 +54,32 @@ export function LabelControls({
   }
 
   return (
-    <div className="space-y-3">
+    <Stack>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm">
-          <span className="mb-1 block text-stone-500">Label</span>
-          <select
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            className={`${inputClass} w-44`}
-          >
+        <Field label="Label" className="w-52">
+          <Select value={label} onChange={(e) => setLabel(e.target.value)}>
             {names.map((name) => (
               <option key={name} value={name}>
                 {name}
                 {labels[name] !== undefined ? ` (now v${labels[name]})` : ""}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="text-sm">
-          <span className="mb-1 block text-stone-500">Version</span>
-          <select
-            value={version}
-            onChange={(e) => setVersion(Number(e.target.value))}
-            className={`${inputClass} w-28`}
-          >
+          </Select>
+        </Field>
+        <Field label="Version" className="w-28">
+          <Select value={version} onChange={(e) => setVersion(Number(e.target.value))}>
             {[...versions].reverse().map((number) => (
               <option key={number} value={number}>
                 v{number}
               </option>
             ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          disabled={busy || labels[label] === version}
-          onClick={move}
-          className={buttonClass}
-        >
+          </Select>
+        </Field>
+        <Button busy={busy} disabled={labels[label] === version} onClick={move}>
           Point {label} at v{version}
-        </button>
+        </Button>
       </div>
-      {message && <Notice tone={message.tone}>{message.text}</Notice>}
-    </div>
+      <FormMessage message={message} />
+    </Stack>
   );
 }

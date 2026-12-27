@@ -1,6 +1,6 @@
 import { TeamPicker } from "@/components/team-picker";
 import { RunStatus } from "@/components/run-status";
-import { Card, Notice, PageHeader, Table, Td, TextLink } from "@/components/ui";
+import { Card, Columns, Notice, PageHeader, Stack, Table, Td, TextLink } from "@/components/ui";
 import { controlPlane } from "@/lib/api";
 import { formatTime } from "@/lib/format";
 import { uuidOrUndefined } from "@/lib/params";
@@ -36,22 +36,30 @@ export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
         description="Run a dataset through prompt versions × models via the gateway, then compare."
         actions={<TeamPicker teams={teams} selected={teamId} />}
       />
-      <div className="space-y-6">
+      <Stack>
         <Card title="Runs">
           <Table
-            head={["Created", "Prompt", "Dataset", "Status", "Results", "Finished", ""]}
-            empty={runs.length === 0}
+            head={[
+              "Created",
+              "Prompt",
+              "Dataset",
+              "Status",
+              { label: "Results", numeric: true },
+              "Finished",
+              "",
+            ]}
+            empty={runs.length === 0 && "No runs yet. Start one below."}
           >
             {runs.map((run) => (
               <tr key={run.id}>
-                <Td className="text-xs text-stone-500">{formatTime(run.created_at)}</Td>
-                <Td className="font-medium">{run.prompt_name}</Td>
+                <Td look="muted">{formatTime(run.created_at)}</Td>
+                <Td look="strong">{run.prompt_name}</Td>
                 <Td>{datasetNames.get(run.dataset_id) ?? "—"}</Td>
                 <Td>
                   <RunStatus status={run.status} />
                 </Td>
-                <Td className="tabular-nums">{run.expected_results}</Td>
-                <Td className="text-xs text-stone-500">{formatTime(run.finished_at)}</Td>
+                <Td numeric>{run.expected_results}</Td>
+                <Td look="muted">{formatTime(run.finished_at)}</Td>
                 <Td>
                   <TextLink href={`/evals/${run.id}`}>Report</TextLink>
                 </Td>
@@ -59,7 +67,7 @@ export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
             ))}
           </Table>
         </Card>
-        <div className="grid gap-6 lg:grid-cols-2">
+        <Columns count={2}>
           <Card title="New run">
             <NewRunForm
               datasets={datasets}
@@ -68,21 +76,24 @@ export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
             />
           </Card>
           <Card title="Datasets">
-            <Table head={["Name", "Items", "Imported"]} empty={datasets.length === 0}>
-              {datasets.map((dataset) => (
-                <tr key={dataset.id}>
-                  <Td className="font-medium">{dataset.name}</Td>
-                  <Td className="tabular-nums">{dataset.items}</Td>
-                  <Td className="text-xs text-stone-500">{formatTime(dataset.created_at)}</Td>
-                </tr>
-              ))}
-            </Table>
-            <div className="mt-4 border-t border-stone-100 pt-4">
+            <Stack>
               <DatasetUpload teamId={teamId} />
-            </div>
+              <Table
+                head={["Name", { label: "Items", numeric: true }, "Imported"]}
+                empty={datasets.length === 0 && "No datasets yet. Upload one above."}
+              >
+                {datasets.map((dataset) => (
+                  <tr key={dataset.id}>
+                    <Td look="strong">{dataset.name}</Td>
+                    <Td numeric>{dataset.items}</Td>
+                    <Td look="muted">{formatTime(dataset.created_at)}</Td>
+                  </tr>
+                ))}
+              </Table>
+            </Stack>
           </Card>
-        </div>
-      </div>
+        </Columns>
+      </Stack>
     </>
   );
 }

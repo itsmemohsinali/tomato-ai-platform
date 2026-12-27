@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { Card, Mono, PageHeader, TextLink } from "@/components/ui";
+import { Card, Columns, Mono, PageHeader, Stack, TextLink } from "@/components/ui";
 import { ApiError, controlPlane } from "@/lib/api";
 import type { Deployment, Team } from "@/lib/types";
 
@@ -39,26 +39,24 @@ export default async function TeamPage({ params }: PageProps<"/teams/[teamId]">)
           </>
         }
       />
-      <div className="space-y-6">
+      <Stack>
         <Card title="API keys">
           <KeysPanel teamId={team.id} keys={team.keys} />
         </Card>
-        <div className="grid gap-6 lg:grid-cols-2">
+        <Columns count={2}>
           <Card title="Monthly budget">
             <BudgetForm teamId={team.id} budget={team.budget} />
           </Card>
           <Card title="Blocked topics">
             <TopicsForm teamId={team.id} topics={team.blocked_topics} />
           </Card>
-        </div>
-        <Card title="Routes">
-          <RoutesEditor
-            teamId={team.id}
-            routes={team.routes}
-            deployments={deployments.map((d) => d.id)}
-          />
-        </Card>
-      </div>
+        </Columns>
+        <RoutesEditor
+          teamId={team.id}
+          routes={team.routes}
+          deployments={deployments.map((d) => d.id)}
+        />
+      </Stack>
     </>
   );
 }

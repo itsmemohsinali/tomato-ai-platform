@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Activity, Layers, ListChecks, Target } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { BarSeriesChart } from "@/components/lazy-charts";
@@ -6,18 +6,29 @@ import { RunStatus } from "@/components/run-status";
 import {
   Badge,
   Card,
+  CodeBlock,
+  Columns,
   Mono,
   PageHeader,
-  Stat,
+  Pager,
+  Stack,
+  StatCard,
   Table,
   Td,
   TextLink,
-  secondaryButtonClass,
+  Well,
 } from "@/components/ui";
 import { ApiError, controlPlane } from "@/lib/api";
 import { formatInr, formatMs, formatPercent, formatTime } from "@/lib/format";
 import { uuidOrUndefined } from "@/lib/params";
-import type { EvalReport, ItemPage, PromptDetail, Variant } from "@/lib/types";
+import type {
+  EvalItem,
+  EvalReport,
+  EvalResult,
+  ItemPage,
+  PromptDetail,
+  Variant,
+} from "@/lib/types";
 
 import { AutoRefresh } from "./auto-refresh";
 import { PromoteWinner } from "./promote-winner";
@@ -49,6 +60,77 @@ function winnerOf(variants: Variant[]): Variant | undefined {
         (b.accuracy ?? 0) - (a.accuracy ?? 0) ||
         (a.cost_per_item_micro_inr ?? Infinity) - (b.cost_per_item_micro_inr ?? Infinity),
     )[0];
+}
+
+function scoreMark(result: EvalResult | undefined): string {
+  if (result === undefined) {
+    return "·";
+  }
+  if (result.error) {
+    return "⚠";
+  }
+  return result.score >= 1 ? "✓" : "✗";
+}
+
+function ItemRow({ item, variants }: { item: EvalItem; variants: Variant[] }) {
+  return (
+    <details>
+      <summary className="cursor-pointer px-4 py-3 hover:bg-canvas">
+        <span className="ml-1 inline-flex flex-wrap items-center gap-2 align-middle">
+          <Mono>{item.item_id.slice(0, 8)}</Mono>
+          {item.tags.map((tag) => (
+            <Badge key={tag}>{tag}</Badge>
+          ))}
+          {variants.map((variant) => (
+            <span key={variant.variant_id} title={variantName(variant)}>
+              {scoreMark(item.results[variant.variant_id])}
+            </span>
+          ))}
+        </span>
+      </summary>
+      <div className="grid gap-2 px-4 pb-4 lg:grid-cols-2">
+        <div className="space-y-2">
+          <Well label="Variables">
+            <CodeBlock>{JSON.stringify(item.variables, null, 2)}</CodeBlock>
+          </Well>
+          <Well label="Expected">
+            <CodeBlock>{JSON.stringify(item.expected, null, 2)}</CodeBlock>
+          </Well>
+        </div>
+        <div className="space-y-2">
+          {variants.map((variant) => {
+            const result = item.results[variant.variant_id];
+            return (
+              <Well
+                key={variant.variant_id}
+                label={
+                  <span className="flex flex-wrap items-center gap-2">
+                    {variantName(variant)}
+                    {result && (
+                      <>
+                        <Badge
+                          tone={result.error ? "warning" : result.score >= 1 ? "success" : "danger"}
+                        >
+                          {result.error ? "error" : `score ${result.score}`}
+                        </Badge>
+                        <span>{formatMs(result.latency_ms)}</span>
+                        <span>{formatInr(result.cost_micro_inr)}</span>
+                        {result.trace_id && (
+                          <TextLink href={`/traces/${result.trace_id}`}>trace</TextLink>
+                        )}
+                      </>
+                    )}
+                  </span>
+                }
+              >
+                <CodeBlock>{result ? (result.error ?? result.output) : "pending"}</CodeBlock>
+              </Well>
+            );
+          })}
+        </div>
+      </div>
+    </details>
+  );
 }
 
 export default async function EvalRunPage({ params, searchParams }: PageProps<"/evals/[runId]">) {
@@ -87,10 +169,12 @@ export default async function EvalRunPage({ params, searchParams }: PageProps<"/
           </>
         }
       />
-      <div className="space-y-6">
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Stat
+      <Stack>
+        <Columns count={4}>
+          <StatCard
             label="Status"
+            icon={Activity}
+            tone="green"
             value={<RunStatus status={report.status} />}
             hint={
               report.finished_at
@@ -98,78 +182,88 @@ export default async function EvalRunPage({ params, searchParams }: PageProps<"/
                 : "updates by itself"
             }
           />
-          <Stat
+          <StatCard
             label="Progress"
+            icon={ListChecks}
+            tone="blue"
             value={formatPercent(progress, 0)}
             hint={`${report.completed_results} of ${report.expected_results} results`}
           />
-          <Stat label="Variants" value={report.variants.length} />
-          <Stat
+          <StatCard
+            label="Variants"
+            icon={Layers}
+            tone="purple"
+            value={report.variants.length}
+            hint="prompt version × model"
+          />
+          <StatCard
             label="Scorer"
+            icon={Target}
+            tone="orange"
             value={<span className="text-base">{String(report.scorer.type)}</span>}
           />
-        </div>
+        </Columns>
         <Card title="Comparison">
-          <Table
-            head={[
-              "Variant",
-              "Accuracy",
-              "95% interval",
-              "Passed",
-              "Errors",
-              "p50",
-              "p95",
-              "Cost / item",
-              "Total cost",
-            ]}
-          >
-            {report.variants.map((variant) => (
-              <tr
-                key={variant.variant_id}
-                className={variant === winner ? "bg-emerald-50/60" : undefined}
-              >
-                <Td className="font-medium">
-                  {variantName(variant)} {variant === winner && <Badge tone="good">best</Badge>}
-                </Td>
-                <Td className="tabular-nums">{formatPercent(variant.accuracy)}</Td>
-                <Td className="tabular-nums text-stone-500">
-                  {formatPercent(variant.accuracy_low)} – {formatPercent(variant.accuracy_high)}
-                </Td>
-                <Td className="tabular-nums">
-                  {variant.passes} / {variant.results}
-                </Td>
-                <Td className="tabular-nums">{variant.errors}</Td>
-                <Td className="tabular-nums">{formatMs(variant.p50_latency_ms)}</Td>
-                <Td className="tabular-nums">{formatMs(variant.p95_latency_ms)}</Td>
-                <Td className="tabular-nums">
-                  {variant.cost_per_item_micro_inr === null
-                    ? "—"
-                    : formatInr(variant.cost_per_item_micro_inr)}
-                </Td>
-                <Td className="tabular-nums">{formatInr(variant.cost_micro_inr)}</Td>
-              </tr>
-            ))}
-          </Table>
-          {winner && (
-            <div className="mt-4 border-t border-stone-100 pt-4">
+          <Stack>
+            {winner && (
               <PromoteWinner
                 promptId={report.prompt_id}
                 version={winner.prompt_version}
                 current={prompt.labels.production}
                 label={variantName(winner)}
               />
-            </div>
-          )}
+            )}
+            <Table
+              head={[
+                "Variant",
+                { label: "Accuracy", numeric: true },
+                { label: "95% interval", numeric: true },
+                { label: "Passed", numeric: true },
+                { label: "Errors", numeric: true },
+                { label: "p50", numeric: true },
+                { label: "p95", numeric: true },
+                { label: "Cost / item", numeric: true },
+                { label: "Total cost", numeric: true },
+              ]}
+            >
+              {report.variants.map((variant) => (
+                <tr key={variant.variant_id}>
+                  <Td look="strong">
+                    <span className="inline-flex items-center gap-2">
+                      {variantName(variant)}
+                      {variant === winner && <Badge tone="success">best</Badge>}
+                    </span>
+                  </Td>
+                  <Td numeric>{formatPercent(variant.accuracy)}</Td>
+                  <Td numeric look="muted">
+                    {formatPercent(variant.accuracy_low)} – {formatPercent(variant.accuracy_high)}
+                  </Td>
+                  <Td numeric>
+                    {variant.passes} / {variant.results}
+                  </Td>
+                  <Td numeric>{variant.errors}</Td>
+                  <Td numeric>{formatMs(variant.p50_latency_ms)}</Td>
+                  <Td numeric>{formatMs(variant.p95_latency_ms)}</Td>
+                  <Td numeric>
+                    {variant.cost_per_item_micro_inr === null
+                      ? "—"
+                      : formatInr(variant.cost_per_item_micro_inr)}
+                  </Td>
+                  <Td numeric>{formatInr(variant.cost_micro_inr)}</Td>
+                </tr>
+              ))}
+            </Table>
+          </Stack>
         </Card>
         {report.variants.length > 0 && (
-          <div className="grid gap-6 xl:grid-cols-3">
+          <Columns count={3}>
             <Card title="Accuracy (%) with 95% interval">
               <BarSeriesChart
                 rows={chartRows}
                 x="variant"
                 unit="%"
                 errorKey="interval"
-                series={[{ key: "accuracy", label: "Accuracy", color: "#0f766e" }]}
+                series={[{ key: "accuracy", label: "Accuracy", color: "blue" }]}
               />
             </Card>
             <Card title="Latency (ms)">
@@ -177,8 +271,8 @@ export default async function EvalRunPage({ params, searchParams }: PageProps<"/
                 rows={chartRows}
                 x="variant"
                 series={[
-                  { key: "p50", label: "p50", color: "#78716c" },
-                  { key: "p95", label: "p95", color: "#d93f1c" },
+                  { key: "p50", label: "p50", color: "blue" },
+                  { key: "p95", label: "p95", color: "orange" },
                 ]}
               />
             </Card>
@@ -186,98 +280,27 @@ export default async function EvalRunPage({ params, searchParams }: PageProps<"/
               <BarSeriesChart
                 rows={chartRows}
                 x="variant"
-                series={[{ key: "cost", label: "₹ per item", color: "#b53015" }]}
+                series={[{ key: "cost", label: "₹ per item", color: "orange" }]}
               />
             </Card>
-          </div>
+          </Columns>
         )}
         <Card title="Items">
-          <div className="space-y-4">
+          <div className="-mx-4 divide-y divide-line border-y border-line">
             {items.items.map((item) => (
-              <details key={item.item_id} className="rounded-md border border-stone-200 p-3">
-                <summary className="cursor-pointer text-sm">
-                  <span className="font-mono text-xs text-stone-500">
-                    {item.item_id.slice(0, 8)}
-                  </span>{" "}
-                  {item.tags.map((tag) => (
-                    <Badge key={tag}>{tag}</Badge>
-                  ))}{" "}
-                  {report.variants.map((variant) => {
-                    const result = item.results[variant.variant_id];
-                    return (
-                      <span key={variant.variant_id} className="ml-1" title={variantName(variant)}>
-                        {result === undefined
-                          ? "·"
-                          : result.error
-                            ? "⚠"
-                            : result.score >= 1
-                              ? "✓"
-                              : "✗"}
-                      </span>
-                    );
-                  })}
-                </summary>
-                <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                  <div>
-                    <div className="text-xs uppercase text-stone-500">Variables</div>
-                    <pre className="mt-1 overflow-auto rounded bg-stone-50 p-2 text-xs">
-                      {JSON.stringify(item.variables, null, 2)}
-                    </pre>
-                    <div className="mt-2 text-xs uppercase text-stone-500">Expected</div>
-                    <pre className="mt-1 overflow-auto rounded bg-stone-50 p-2 text-xs">
-                      {JSON.stringify(item.expected, null, 2)}
-                    </pre>
-                  </div>
-                  <div className="space-y-2">
-                    {report.variants.map((variant) => {
-                      const result = item.results[variant.variant_id];
-                      return (
-                        <div key={variant.variant_id} className="rounded bg-stone-50 p-2 text-xs">
-                          <div className="mb-1 flex flex-wrap items-center gap-2">
-                            <span className="font-medium">{variantName(variant)}</span>
-                            {result && (
-                              <>
-                                <Badge
-                                  tone={result.error ? "warn" : result.score >= 1 ? "good" : "bad"}
-                                >
-                                  {result.error ? "error" : `score ${result.score}`}
-                                </Badge>
-                                <span>{formatMs(result.latency_ms)}</span>
-                                <span>{formatInr(result.cost_micro_inr)}</span>
-                                {result.trace_id && (
-                                  <TextLink href={`/traces/${result.trace_id}`}>trace</TextLink>
-                                )}
-                              </>
-                            )}
-                          </div>
-                          <pre className="whitespace-pre-wrap">
-                            {result ? (result.error ?? result.output) : "pending"}
-                          </pre>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </details>
+              <ItemRow key={item.item_id} item={item} variants={report.variants} />
             ))}
           </div>
-          <div className="mt-4 flex justify-end gap-2">
-            {after && (
-              <Link href={`/evals/${report.id}`} className={secondaryButtonClass}>
-                First page
-              </Link>
-            )}
-            {items.next_after && (
-              <Link
-                href={`/evals/${report.id}?after=${items.next_after}`}
-                className={secondaryButtonClass}
-              >
-                Next →
-              </Link>
-            )}
-          </div>
+          <Pager
+            first={after ? { href: `/evals/${report.id}`, label: "First page" } : undefined}
+            next={
+              items.next_after
+                ? { href: `/evals/${report.id}?after=${items.next_after}`, label: "Next →" }
+                : undefined
+            }
+          />
         </Card>
-      </div>
+      </Stack>
     </>
   );
 }

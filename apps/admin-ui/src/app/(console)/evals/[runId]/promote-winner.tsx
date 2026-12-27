@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { Notice, buttonClass } from "@/components/ui";
+import { Button, FormMessage, Muted, Stack, type Message } from "@/components/ui";
 import { send } from "@/lib/client";
 
 export function PromoteWinner({
@@ -18,7 +18,7 @@ export function PromoteWinner({
   label: string;
 }) {
   const router = useRouter();
-  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function promote() {
@@ -35,21 +35,21 @@ export function PromoteWinner({
 
   if (current === version) {
     return (
-      <p className="text-sm text-stone-600">
-        The best variant&apos;s prompt version (v{version}) is already in production.
-      </p>
+      <Muted>The best variant&apos;s prompt version (v{version}) is already in production.</Muted>
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <button type="button" onClick={promote} disabled={busy} className={buttonClass}>
-        Promote v{version} to production
-      </button>
-      <span className="text-sm text-stone-500">
-        Best: {label}. production is {current === undefined ? "not set" : `v${current}`}. The model
-        is chosen by the route, not the prompt.
-      </span>
-      {message && <Notice tone={message.tone}>{message.text}</Notice>}
-    </div>
+    <Stack>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={promote} busy={busy}>
+          Promote v{version} to production
+        </Button>
+        <Muted>
+          Best: {label}. production is {current === undefined ? "not set" : `v${current}`}. The
+          model is chosen by the route, not the prompt.
+        </Muted>
+      </div>
+      <FormMessage message={message} />
+    </Stack>
   );
 }

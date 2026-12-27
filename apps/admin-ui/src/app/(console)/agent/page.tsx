@@ -24,7 +24,7 @@ export default async function AgentPage() {
         description="Talk to the refund agent as a demo customer. Every LLM call goes through the gateway and is traced."
       />
       {list === null ? (
-        <Notice tone="warn">The refund agent is not reachable (TOMATO_AGENT_URL).</Notice>
+        <Notice tone="warning">The refund agent is not reachable (TOMATO_AGENT_URL).</Notice>
       ) : (
         <Chat customers={list} />
       )}

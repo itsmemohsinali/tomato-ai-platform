@@ -1,9 +1,10 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { Notice, buttonClass, inputClass } from "@/components/ui";
+import { Button, Field, FormRow, Input, Notice, Stack } from "@/components/ui";
 import { send } from "@/lib/client";
 import type { PromptDetail } from "@/lib/types";
 
@@ -31,37 +32,31 @@ export function NewPromptForm({ teamId }: { teamId: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-3 md:grid-cols-[1fr_2fr_auto] md:items-end">
-      <label className="text-sm">
-        <span className="mb-1 block text-stone-500">Name</span>
-        <input
-          required
-          maxLength={64}
-          pattern="[a-z0-9][a-z0-9\-]{0,63}"
-          title="lower-case letters, digits and -"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={inputClass}
-          placeholder="refund-decision"
-        />
-      </label>
-      <label className="text-sm">
-        <span className="mb-1 block text-stone-500">Description</span>
-        <input
-          maxLength={500}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className={inputClass}
-        />
-      </label>
-      <button type="submit" disabled={busy} className={buttonClass}>
-        Create
-      </button>
-      {error && (
-        <div className="md:col-span-3">
-          <Notice tone="error">{error}</Notice>
-        </div>
-      )}
-    </form>
+    <Stack>
+      <FormRow onSubmit={submit}>
+        <Field label="Name" className="min-w-52 flex-1">
+          <Input
+            required
+            maxLength={64}
+            pattern="[a-z0-9][a-z0-9\-]{0,63}"
+            title="lower-case letters, digits and -"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="refund-decision"
+          />
+        </Field>
+        <Field label="Description" className="min-w-52 flex-2">
+          <Input
+            maxLength={500}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </Field>
+        <Button type="submit" busy={busy} icon={Plus}>
+          Create
+        </Button>
+      </FormRow>
+      {error && <Notice tone="error">{error}</Notice>}
+    </Stack>
   );
 }

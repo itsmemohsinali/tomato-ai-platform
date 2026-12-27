@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { Notice, buttonClass, inputClass } from "@/components/ui";
+import { Button, Field, Input, Notice, PasswordInput } from "@/components/ui";
 import { send } from "@/lib/client";
 
 export function LoginForm({ expired }: { expired: boolean }) {
@@ -30,43 +30,34 @@ export function LoginForm({ expired }: { expired: boolean }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      {expired && <Notice tone="warn">Your session ended. Sign in again.</Notice>}
+      {expired && <Notice tone="warning">Your session ended. Sign in again.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
-      <div>
-        <label htmlFor="username" className="mb-1 block text-sm font-medium">
-          Username
-        </label>
-        <input
-          id="username"
+      <Field label="Username">
+        <Input
           type="text"
           autoComplete="username"
           required
           value={username}
           onChange={(event) => setUsername(event.target.value)}
-          className={inputClass}
         />
-      </div>
-      <div>
-        <label htmlFor="password" className="mb-1 block text-sm font-medium">
-          Password
-        </label>
-        <input
-          id="password"
-          type="password"
+      </Field>
+      <Field label="Password">
+        <PasswordInput
           autoComplete="current-password"
           required
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className={inputClass}
         />
-      </div>
-      <button
+      </Field>
+      <Button
         type="submit"
-        disabled={busy || !username || !password}
-        className={`${buttonClass} w-full`}
+        size="lg"
+        busy={busy}
+        disabled={!username || !password}
+        className="w-full"
       >
-        {busy ? "Checking…" : "Sign in"}
-      </button>
+        Sign in
+      </Button>
     </form>
   );
 }

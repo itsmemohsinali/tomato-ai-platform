@@ -1,18 +1,21 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { IssuedKeyPanel } from "@/components/issued-key";
 import {
   Badge,
+  Button,
+  ConfirmButton,
+  Field,
+  FormRow,
+  Input,
   Notice,
+  Stack,
   Table,
   Td,
-  buttonClass,
-  dangerButtonClass,
-  inputClass,
-  secondaryButtonClass,
 } from "@/components/ui";
 import { send } from "@/lib/client";
 import { formatTime } from "@/lib/format";
@@ -38,27 +41,24 @@ function RpmCell({ apiKey, onError }: { apiKey: ApiKey; onError: (text: string) 
   }
 
   if (apiKey.revoked_at) {
-    return <span className="text-stone-400">{apiKey.rpm_limit ?? "none"}</span>;
+    return <span className="text-ink-muted">{apiKey.rpm_limit ?? "none"}</span>;
   }
   return (
     <div className="flex items-center gap-2">
-      <label className="sr-only" htmlFor={`rpm-${apiKey.id}`}>
-        Requests per minute for {apiKey.name}
-      </label>
-      <input
-        id={`rpm-${apiKey.id}`}
+      <Input
+        aria-label={`Requests per minute for ${apiKey.name}`}
         type="number"
         min={1}
         max={1000000}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="none"
-        className={`${inputClass} w-28`}
+        className="max-w-28"
       />
       {changed && (
-        <button type="button" onClick={save} disabled={busy} className={secondaryButtonClass}>
+        <Button variant="secondary" onClick={save} busy={busy}>
           Save
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -87,13 +87,6 @@ export function KeysPanel({ teamId, keys }: { teamId: string; keys: ApiKey[] }) 
   }
 
   async function revoke(key: ApiKey) {
-    if (
-      !window.confirm(
-        `Revoke "${key.name}" (…${key.last4})? Requests with it fail from the next one.`,
-      )
-    ) {
-      return;
-    }
     const outcome = await send("POST", `/bff/cp/keys/${key.id}/revoke`);
     if (!outcome.ok) {
       setError(outcome.message);
@@ -103,61 +96,64 @@ export function KeysPanel({ teamId, keys }: { teamId: string; keys: ApiKey[] }) 
   }
 
   return (
-    <div className="space-y-4">
+    <Stack>
+      {issued ? (
+        <IssuedKeyPanel apiKey={issued} onDone={() => setIssued(null)} />
+      ) : (
+        <FormRow onSubmit={create}>
+          <Field label="New key name" className="w-64">
+            <Input
+              required
+              maxLength={200}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="rotation-2027"
+            />
+          </Field>
+          <Button type="submit" busy={busy} icon={Plus}>
+            Create key
+          </Button>
+          <span className="text-xs text-ink-muted sm:pb-2">
+            To rotate: create a new key, switch callers, then revoke the old one.
+          </span>
+        </FormRow>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
       <Table
         head={["Name", "Key", "Requests / min", "Created", "Expires", "Status", ""]}
-        empty={keys.length === 0}
+        empty={keys.length === 0 && "No keys yet. Create one above."}
       >
         {keys.map((key) => (
           <tr key={key.id}>
-            <Td className="font-medium">{key.name}</Td>
-            <Td className="font-mono text-xs">tmt_live_…{key.last4}</Td>
+            <Td look="strong">{key.name}</Td>
+            <Td look="mono">tmt_live_…{key.last4}</Td>
             <Td>
               <RpmCell apiKey={key} onError={setError} />
             </Td>
-            <Td className="text-xs text-stone-500">{formatTime(key.created_at)}</Td>
-            <Td className="text-xs text-stone-500">{formatTime(key.expires_at)}</Td>
+            <Td look="muted">{formatTime(key.created_at)}</Td>
+            <Td look="muted">{formatTime(key.expires_at)}</Td>
             <Td>
               {key.revoked_at ? (
-                <Badge tone="bad">revoked {formatTime(key.revoked_at)}</Badge>
+                <Badge tone="danger">revoked {formatTime(key.revoked_at)}</Badge>
               ) : (
-                <Badge tone="good">active</Badge>
+                <Badge tone="success">active</Badge>
               )}
             </Td>
             <Td>
               {!key.revoked_at && (
-                <button type="button" onClick={() => revoke(key)} className={dangerButtonClass}>
-                  Revoke
-                </button>
+                <ConfirmButton
+                  label="Revoke"
+                  title={`Revoke "${key.name}" (…${key.last4})?`}
+                  confirmLabel="Revoke key"
+                  onConfirm={() => revoke(key)}
+                >
+                  Requests with it fail from the next one.
+                </ConfirmButton>
               )}
             </Td>
           </tr>
         ))}
       </Table>
-      {error && <Notice tone="error">{error}</Notice>}
-      {issued ? (
-        <IssuedKeyPanel apiKey={issued} onDone={() => setIssued(null)} />
-      ) : (
-        <form onSubmit={create} className="flex flex-wrap items-end gap-3">
-          <label className="text-sm">
-            <span className="mb-1 block text-stone-500">New key name</span>
-            <input
-              required
-              maxLength={200}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className={`${inputClass} w-64`}
-              placeholder="rotation-2027"
-            />
-          </label>
-          <button type="submit" disabled={busy} className={buttonClass}>
-            Create key
-          </button>
-          <span className="text-xs text-stone-500">
-            To rotate: create a new key, switch callers, then revoke the old one.
-          </span>
-        </form>
-      )}
-    </div>
+    </Stack>
   );
 }

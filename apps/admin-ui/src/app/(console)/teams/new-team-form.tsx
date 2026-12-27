@@ -1,10 +1,11 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { IssuedKeyPanel } from "@/components/issued-key";
-import { Notice, buttonClass, inputClass } from "@/components/ui";
+import { Button, Field, FormRow, Input, Notice, Stack } from "@/components/ui";
 import { send } from "@/lib/client";
 import type { IssuedKey } from "@/lib/types";
 
@@ -42,49 +43,41 @@ export function NewTeamForm() {
     return <IssuedKeyPanel apiKey={issued} onDone={() => setIssued(null)} />;
   }
   return (
-    <form onSubmit={submit} className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_auto] md:items-end">
-      <label className="text-sm">
-        <span className="mb-1 block text-stone-500">Name</span>
-        <input
-          required
-          maxLength={200}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className={inputClass}
-          placeholder="Food Delivery"
-        />
-      </label>
-      <label className="text-sm">
-        <span className="mb-1 block text-stone-500">Key limit (requests/min)</span>
-        <input
-          type="number"
-          min={1}
-          max={1000000}
-          value={rpm}
-          onChange={(e) => setRpm(e.target.value)}
-          className={inputClass}
-          placeholder="none"
-        />
-      </label>
-      <label className="text-sm">
-        <span className="mb-1 block text-stone-500">Monthly budget (₹)</span>
-        <input
-          inputMode="decimal"
-          pattern="\d{1,9}(\.\d{1,6})?"
-          value={budget}
-          onChange={(e) => setBudget(e.target.value)}
-          className={inputClass}
-          placeholder="none"
-        />
-      </label>
-      <button type="submit" disabled={busy} className={buttonClass}>
-        Create team
-      </button>
-      {error && (
-        <div className="md:col-span-4">
-          <Notice tone="error">{error}</Notice>
-        </div>
-      )}
-    </form>
+    <Stack>
+      <FormRow onSubmit={submit}>
+        <Field label="Name" className="min-w-52 flex-2">
+          <Input
+            required
+            maxLength={200}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Food Delivery"
+          />
+        </Field>
+        <Field label="Key limit (requests/min)" className="min-w-40 flex-1">
+          <Input
+            type="number"
+            min={1}
+            max={1000000}
+            value={rpm}
+            onChange={(e) => setRpm(e.target.value)}
+            placeholder="none"
+          />
+        </Field>
+        <Field label="Monthly budget (₹)" className="min-w-40 flex-1">
+          <Input
+            inputMode="decimal"
+            pattern="\d{1,9}(\.\d{1,6})?"
+            value={budget}
+            onChange={(e) => setBudget(e.target.value)}
+            placeholder="none"
+          />
+        </Field>
+        <Button type="submit" busy={busy} icon={Plus}>
+          Create team
+        </Button>
+      </FormRow>
+      {error && <Notice tone="error">{error}</Notice>}
+    </Stack>
   );
 }

@@ -5,8 +5,11 @@ import {
   AnalyticsUnavailable,
   Badge,
   Card,
+  Detail,
+  DetailList,
   Mono,
   PageHeader,
+  Stack,
   StatusBadge,
   TextLink,
 } from "@/components/ui";
@@ -27,15 +30,6 @@ async function load(traceId: string): Promise<TraceDetail | null> {
   }
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs uppercase tracking-wide text-stone-500">{label}</dt>
-      <dd className="mt-0.5 text-sm">{children}</dd>
-    </div>
-  );
-}
-
 export default async function TracePage({ params }: PageProps<"/traces/[traceId]">) {
   const { traceId } = await params;
   const trace = await load(traceId);
@@ -52,44 +46,44 @@ export default async function TracePage({ params }: PageProps<"/traces/[traceId]
   return (
     <>
       <PageHeader title="Trace" description={<Mono>{trace.trace_id}</Mono>} />
-      <div className="space-y-6">
+      <Stack>
         <Card>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Time">{formatTime(trace.ts)}</Field>
-            <Field label="Team">{trace.team_name || <Mono>{trace.team_id}</Mono>}</Field>
-            <Field label="Route · strategy">
+          <DetailList>
+            <Detail label="Time">{formatTime(trace.ts)}</Detail>
+            <Detail label="Team">{trace.team_name || <Mono>{trace.team_id}</Mono>}</Detail>
+            <Detail label="Route · strategy">
               {trace.route} · {trace.strategy || "—"}
-            </Field>
-            <Field label="Status">
+            </Detail>
+            <Detail label="Status">
               <StatusBadge code={trace.status_code} />{" "}
               {trace.error_code && <Mono>{trace.error_code}</Mono>}
-            </Field>
-            <Field label="Requested model">{trace.requested_model || "—"}</Field>
-            <Field label="Served by">
+            </Detail>
+            <Detail label="Requested model">{trace.requested_model || "—"}</Detail>
+            <Detail label="Served by">
               {trace.served_provider ? `${trace.served_provider} · ${trace.served_model}` : "—"}{" "}
-              {trace.fallback_used && <Badge tone="warn">fallback</Badge>}
-            </Field>
-            <Field label="Latency · first token">
+              {trace.fallback_used && <Badge tone="warning">fallback</Badge>}
+            </Detail>
+            <Detail label="Latency · first token">
               {formatMs(trace.latency_ms)} · {formatMs(trace.ttft_ms)}{" "}
               {trace.stream && <Badge>stream</Badge>}
-            </Field>
-            <Field label="Cost">
+            </Detail>
+            <Detail label="Cost">
               {formatInr(trace.cost_micro_inr)}
               {trace.saved_micro_inr > 0 && (
-                <span className="text-stone-500"> (saved {formatInr(trace.saved_micro_inr)})</span>
+                <span className="text-ink-muted"> (saved {formatInr(trace.saved_micro_inr)})</span>
               )}
-            </Field>
-            <Field label="Tokens in / out">
+            </Detail>
+            <Detail label="Tokens in / out">
               {trace.prompt_tokens} / {trace.completion_tokens}{" "}
-              {trace.usage_estimated && <Badge tone="warn">estimated</Badge>}
-            </Field>
-            <Field label="Cached / cache-write tokens">
+              {trace.usage_estimated && <Badge tone="warning">estimated</Badge>}
+            </Detail>
+            <Detail label="Cached / cache-write tokens">
               {trace.cached_tokens} / {trace.cache_write_tokens}
-            </Field>
-            <Field label="Response cache">
+            </Detail>
+            <Detail label="Response cache">
               <CacheBadge cache={trace.cache} />
-            </Field>
-            <Field label="Session">
+            </Detail>
+            <Detail label="Session">
               {trace.session_id ? (
                 <TextLink
                   href={`/sessions/${encodeURIComponent(trace.session_id)}?team=${trace.team_id}`}
@@ -99,28 +93,28 @@ export default async function TracePage({ params }: PageProps<"/traces/[traceId]
               ) : (
                 "—"
               )}
-            </Field>
-            <Field label="Prompt">
+            </Detail>
+            <Detail label="Prompt">
               {trace.prompt_name
                 ? `${trace.prompt_name} v${trace.prompt_version}${trace.prompt_label ? ` (@${trace.prompt_label})` : ""}`
                 : "—"}
-            </Field>
-            <Field label="PII redacted">
+            </Detail>
+            <Detail label="PII redacted">
               {piiCounts.length
                 ? piiCounts.map(([kind, count]) => `${kind} × ${count}`).join(", ")
                 : "none"}
-            </Field>
-            <Field label="Blocked topic">{trace.blocked_topic || "—"}</Field>
-            <Field label="JSON schema check">{trace.schema_result || "—"}</Field>
-            <Field label="API key">
+            </Detail>
+            <Detail label="Blocked topic">{trace.blocked_topic || "—"}</Detail>
+            <Detail label="JSON schema check">{trace.schema_result || "—"}</Detail>
+            <Detail label="API key">
               <Mono>{trace.key_id}</Mono>
-            </Field>
-          </dl>
+            </Detail>
+          </DetailList>
         </Card>
         <Card title="Provider attempts">
           <AttemptList attempts={trace.attempts} />
         </Card>
-      </div>
+      </Stack>
     </>
   );
 }

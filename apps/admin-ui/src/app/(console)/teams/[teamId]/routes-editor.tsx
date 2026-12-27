@@ -1,14 +1,21 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import {
-  Notice,
-  buttonClass,
-  dangerButtonClass,
-  inputClass,
-  secondaryButtonClass,
+  Button,
+  Card,
+  Columns,
+  ConfirmButton,
+  Field,
+  FormMessage,
+  Input,
+  Mono,
+  Section,
+  Textarea,
+  type Message,
 } from "@/components/ui";
 import { send } from "@/lib/client";
 import type { RoutePolicy } from "@/lib/types";
@@ -43,7 +50,7 @@ function RouteCard({
   const router = useRouter();
   const [routeName, setRouteName] = useState(name);
   const [draft, setDraft] = useState(JSON.stringify(policy, null, 2));
-  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function save() {
@@ -73,11 +80,6 @@ function RouteCard({
   }
 
   async function remove() {
-    if (
-      !window.confirm(`Delete route "${name}"? Requests naming it then get 400 (unknown route).`)
-    ) {
-      return;
-    }
     const outcome = await send(
       "DELETE",
       `/bff/cp/teams/${teamId}/routes/${encodeURIComponent(name)}`,
@@ -90,55 +92,51 @@ function RouteCard({
   }
 
   return (
-    <div className="rounded-md border border-stone-200 p-4">
-      <div className="mb-3 flex items-center gap-3">
-        {isNew ? (
-          <label className="text-sm">
-            <span className="sr-only">Route name</span>
-            <input
+    <Card
+      headingLevel="h3"
+      title={isNew ? "New route" : name}
+      actions={<Mono>X-Tomato-Route: {routeName || "…"}</Mono>}
+    >
+      <div className="space-y-3">
+        {isNew && (
+          <Field label="Route name">
+            <Input
               value={routeName}
               onChange={(e) => setRouteName(e.target.value)}
               placeholder="route-name"
-              className={`${inputClass} w-56`}
             />
-          </label>
-        ) : (
-          <h3 className="font-mono text-sm font-semibold">{name}</h3>
+          </Field>
         )}
-        <span className="text-xs text-stone-500">X-Tomato-Route: {routeName || "…"}</span>
-      </div>
-      <label className="sr-only" htmlFor={`route-${name || "new"}`}>
-        Policy JSON for {routeName}
-      </label>
-      <textarea
-        id={`route-${name || "new"}`}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        rows={14}
-        spellCheck={false}
-        className={`${inputClass} font-mono text-xs`}
-      />
-      {message && (
-        <div className="mt-3">
-          <Notice tone={message.tone}>{message.text}</Notice>
+        <Textarea
+          code
+          aria-label={`Policy JSON for ${routeName}`}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={14}
+        />
+        <FormMessage message={message} />
+        <div className="flex gap-2">
+          <Button onClick={save} busy={busy} disabled={!routeName}>
+            Save route
+          </Button>
+          {isNew && (
+            <Button variant="secondary" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+          {!isNew && name !== "default" && (
+            <ConfirmButton
+              label="Delete"
+              title={`Delete route "${name}"?`}
+              confirmLabel="Delete route"
+              onConfirm={remove}
+            >
+              Requests naming it then get 400 (unknown route).
+            </ConfirmButton>
+          )}
         </div>
-      )}
-      <div className="mt-3 flex gap-2">
-        <button type="button" onClick={save} disabled={busy || !routeName} className={buttonClass}>
-          Save route
-        </button>
-        {isNew && (
-          <button type="button" onClick={onCancel} className={secondaryButtonClass}>
-            Cancel
-          </button>
-        )}
-        {!isNew && name !== "default" && (
-          <button type="button" onClick={remove} className={dangerButtonClass}>
-            Delete
-          </button>
-        )}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -153,25 +151,25 @@ export function RoutesEditor({
 }) {
   const [adding, setAdding] = useState(false);
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-stone-500">
-        The server checks every field (strategy: cheapest · fastest · best_quality; timeouts within
-        the deadline; known deployments). To compare a candidate on real traffic, set{" "}
-        <span className="font-mono text-xs">
-          {'"shadow": {"deployment": "…", "sample_rate": 0.1}'}
-        </span>{" "}
-        (results under Shadow traffic). Deployments:{" "}
-        <span className="font-mono text-xs">{deployments.join(", ")}</span>
-      </p>
-      <div className="grid gap-4 xl:grid-cols-2">
-        {Object.entries(routes).map(([name, policy]) => (
-          <RouteCard
-            key={`${name}-${JSON.stringify(policy)}`}
-            teamId={teamId}
-            name={name}
-            policy={policy}
-          />
-        ))}
+    <Section
+      title="Routes"
+      description={
+        <>
+          The server checks every field (strategy: cheapest · fastest · best_quality; timeouts
+          within the deadline; known deployments). To compare a candidate on real traffic, set{" "}
+          <Mono>{'"shadow": {"deployment": "…", "sample_rate": 0.1}'}</Mono> (results under Shadow
+          traffic). Deployments: <Mono>{deployments.join(", ")}</Mono>
+        </>
+      }
+      actions={
+        !adding && (
+          <Button variant="secondary" icon={Plus} onClick={() => setAdding(true)}>
+            Add route
+          </Button>
+        )
+      }
+    >
+      <Columns count={2}>
         {adding && (
           <RouteCard
             teamId={teamId}
@@ -181,12 +179,15 @@ export function RoutesEditor({
             onCancel={() => setAdding(false)}
           />
         )}
-      </div>
-      {!adding && (
-        <button type="button" onClick={() => setAdding(true)} className={secondaryButtonClass}>
-          Add route
-        </button>
-      )}
-    </div>
+        {Object.entries(routes).map(([name, policy]) => (
+          <RouteCard
+            key={`${name}-${JSON.stringify(policy)}`}
+            teamId={teamId}
+            name={name}
+            policy={policy}
+          />
+        ))}
+      </Columns>
+    </Section>
   );
 }

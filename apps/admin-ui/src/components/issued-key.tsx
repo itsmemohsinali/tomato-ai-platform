@@ -1,8 +1,9 @@
 "use client";
 
+import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
-import { secondaryButtonClass } from "@/components/ui";
+import { Button, Notice } from "@/components/ui";
 
 /** A new API key, shown once: it is not stored anywhere and cannot be shown again. */
 export function IssuedKeyPanel({ apiKey, onDone }: { apiKey: string; onDone: () => void }) {
@@ -14,19 +15,21 @@ export function IssuedKeyPanel({ apiKey, onDone }: { apiKey: string; onDone: () 
   }
 
   return (
-    <div role="alert" className="space-y-2 rounded-md border border-emerald-300 bg-emerald-50 p-4">
-      <p className="text-sm font-medium text-emerald-900">
+    <Notice tone="success" role="alert">
+      <p className="font-medium">
         Copy this API key now. It is shown only once and is not stored anywhere.
       </p>
-      <code className="block break-all rounded bg-white p-2 font-mono text-xs">{apiKey}</code>
-      <div className="flex gap-2">
-        <button type="button" onClick={copy} className={secondaryButtonClass}>
+      <code className="my-2 block rounded-sm bg-surface p-2 font-mono text-xs break-all text-ink">
+        {apiKey}
+      </code>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" icon={copied ? Check : Copy} onClick={copy}>
           {copied ? "Copied" : "Copy"}
-        </button>
-        <button type="button" onClick={onDone} className={secondaryButtonClass}>
+        </Button>
+        <Button variant="secondary" onClick={onDone}>
           I have saved it
-        </button>
+        </Button>
       </div>
-    </div>
+    </Notice>
   );
 }

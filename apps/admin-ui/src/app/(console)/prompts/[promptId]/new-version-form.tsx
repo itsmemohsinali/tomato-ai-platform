@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { Notice, buttonClass, inputClass } from "@/components/ui";
+import { Button, FormMessage, Muted, Textarea, type Message } from "@/components/ui";
 import { send } from "@/lib/client";
 import type { PromptVersion } from "@/lib/types";
 
@@ -38,7 +38,7 @@ export function NewVersionForm({
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState(() => draftFrom(latest));
-  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -63,25 +63,21 @@ export function NewVersionForm({
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <p className="text-sm text-stone-500">
+      <Muted>
         Versions are immutable. Starts from the latest version; the server validates the messages,
         the <code>{"{{variables}}"}</code> against the schema, and refuses an unchanged copy.
-      </p>
-      <label htmlFor="version-json" className="sr-only">
-        Version JSON
-      </label>
-      <textarea
-        id="version-json"
+      </Muted>
+      <Textarea
+        code
+        aria-label="Version JSON"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         rows={18}
-        spellCheck={false}
-        className={`${inputClass} font-mono text-xs`}
       />
-      {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <button type="submit" disabled={busy} className={buttonClass}>
+      <FormMessage message={message} />
+      <Button type="submit" busy={busy}>
         Save as new version
-      </button>
+      </Button>
     </form>
   );
 }

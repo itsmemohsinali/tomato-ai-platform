@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { inputClass } from "@/components/ui";
+import { Select } from "@/components/ui";
 
 /** Team selector that keeps its choice in the URL (`?team=`), so pages stay server-rendered. */
 export function TeamPicker({
@@ -30,12 +30,11 @@ export function TeamPicker({
   }
 
   return (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="text-stone-500">Team</span>
-      <select
+    <div className="w-56">
+      <Select
+        aria-label="Team"
         value={selected ?? ""}
         onChange={(event) => choose(event.target.value)}
-        className={`${inputClass} w-64`}
       >
         {allowAll && <option value="">All teams</option>}
         {!allowAll && !selected && <option value="">Choose a team…</option>}
@@ -44,7 +43,7 @@ export function TeamPicker({
             {team.name}
           </option>
         ))}
-      </select>
-    </label>
+      </Select>
+    </div>
   );
 }

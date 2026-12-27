@@ -3,13 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { Notice, buttonClass, inputClass } from "@/components/ui";
+import { Button, Field, FormMessage, Textarea, type Message } from "@/components/ui";
 import { send } from "@/lib/client";
 
 export function TopicsForm({ teamId, topics }: { teamId: string; topics: string[] }) {
   const router = useRouter();
   const [text, setText] = useState(topics.join("\n"));
-  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function save(event: FormEvent) {
@@ -34,22 +34,26 @@ export function TopicsForm({ teamId, topics }: { teamId: string; topics: string[
 
   return (
     <form onSubmit={save} className="space-y-3">
-      <label htmlFor="topics" className="block text-sm text-stone-500">
-        One topic per line. A request mentioning one is refused with 400 <code>blocked_topic</code>.
-        Matching is by keywords today; matching by meaning needs the embedding server.
-      </label>
-      <textarea
-        id="topics"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        rows={6}
-        className={inputClass}
-        placeholder={"politics\ncrypto trading"}
-      />
-      {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <button type="submit" disabled={busy} className={buttonClass}>
+      <Field
+        label="Topics, one per line"
+        hint={
+          <>
+            A request mentioning one is refused with 400 <code>blocked_topic</code>. Matching is by
+            keywords today; matching by meaning needs the embedding server.
+          </>
+        }
+      >
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={4}
+          placeholder={"politics\ncrypto trading"}
+        />
+      </Field>
+      <FormMessage message={message} />
+      <Button type="submit" busy={busy}>
         Save topics
-      </button>
+      </Button>
     </form>
   );
 }

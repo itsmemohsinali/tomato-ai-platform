@@ -1,12 +1,23 @@
-import Link from "next/link";
+import { Activity, Gauge, IndianRupee, Timer, TriangleAlert, Zap } from "lucide-react";
 
 import { BarSeriesChart, LineSeriesChart } from "@/components/lazy-charts";
 import { TeamPicker } from "@/components/team-picker";
-import { AnalyticsUnavailable, Card, PageHeader, Stat, Table, Td, TextLink } from "@/components/ui";
+import {
+  AnalyticsUnavailable,
+  Card,
+  Columns,
+  PageHeader,
+  Segmented,
+  Stack,
+  StatCard,
+  Table,
+  Td,
+  TextLink,
+} from "@/components/ui";
 import { analytics, controlPlane } from "@/lib/api";
 import { formatCount, formatInr, formatMs, formatPercent } from "@/lib/format";
 import { boundedInt, query, uuidOrUndefined } from "@/lib/params";
-import type { Dashboard, Team } from "@/lib/types";
+import type { Dashboard, Figures, Team } from "@/lib/types";
 
 const WINDOWS = [1, 6, 24, 168, 720];
 const MICRO = 1_000_000;
@@ -30,28 +41,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         title="Dashboard"
         description="Requests, latency, errors and spend from the per-minute trace rollup."
         actions={
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <TeamPicker teams={teams} selected={teamId} allowAll />
-            <div
-              role="group"
-              aria-label="Time window"
-              className="flex rounded-md border border-stone-300 bg-white text-sm"
-            >
-              {WINDOWS.map((value) => (
-                <Link
-                  key={value}
-                  href={`/${query({ hours: value, team: teamId })}`}
-                  aria-current={value === hours ? "true" : undefined}
-                  className={`px-3 py-2 first:rounded-l-md last:rounded-r-md ${
-                    value === hours
-                      ? "bg-tomato-600 text-white"
-                      : "text-stone-600 hover:bg-stone-50"
-                  }`}
-                >
-                  {windowLabel(value)}
-                </Link>
-              ))}
-            </div>
+            <Segmented
+              label="Time window"
+              options={WINDOWS.map((value) => ({
+                label: windowLabel(value),
+                href: `/${query({ hours: value, team: teamId })}`,
+                current: value === hours,
+              }))}
+            />
           </div>
         }
       />
@@ -84,62 +83,92 @@ function DashboardBody({ dashboard, hours }: { dashboard: Dashboard; hours: numb
     saved: team.saved_micro_inr / MICRO,
   }));
 
+  const trend = (pick: (hour: Figures) => number) => dashboard.hourly.map(pick);
+
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <Stat
+    <Stack>
+      <Columns count={3}>
+        <StatCard
           label="Requests"
+          icon={Activity}
+          tone="purple"
           value={formatCount(total.requests)}
           hint={`last ${windowLabel(hours)}`}
+          trend={trend((hour) => hour.requests)}
         />
-        <Stat
+        <StatCard
           label="Error rate"
+          icon={TriangleAlert}
+          tone="red"
           value={formatPercent(total.error_rate)}
           hint={`${total.client_errors} 4xx · ${total.server_errors} 5xx`}
+          trend={trend((hour) => hour.error_rate)}
+          trendMax={1}
         />
-        <Stat label="p50 latency" value={formatMs(total.p50_latency_ms)} />
-        <Stat label="p95 latency" value={formatMs(total.p95_latency_ms)} />
-        <Stat
+        <StatCard
           label="Spend"
+          icon={IndianRupee}
+          tone="orange"
           value={formatInr(total.spend_micro_inr)}
           hint={`${formatInr(total.saved_micro_inr)} saved by cache`}
+          trend={trend((hour) => hour.spend_micro_inr)}
         />
-        <Stat
+        <StatCard
+          label="p50 latency"
+          icon={Timer}
+          tone="blue"
+          value={formatMs(total.p50_latency_ms)}
+          hint="half of requests are faster"
+          trend={trend((hour) => hour.p50_latency_ms)}
+        />
+        <StatCard
+          label="p95 latency"
+          icon={Gauge}
+          tone="orange"
+          value={formatMs(total.p95_latency_ms)}
+          hint="95% of requests are faster"
+          trend={trend((hour) => hour.p95_latency_ms)}
+        />
+        <StatCard
           label="Cache hits"
+          icon={Zap}
+          tone="green"
           value={formatPercent(total.cache_hit_rate)}
           hint={`fallback ${formatPercent(total.fallback_rate)}`}
+          trend={trend((hour) => hour.cache_hit_rate)}
+          trendMax={1}
         />
-      </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      </Columns>
+      <Columns count={2}>
         <Card title="Latency per hour">
           <LineSeriesChart
             rows={hourly}
             x="hour"
             unit=" ms"
             series={[
-              { key: "p50", label: "p50", color: "#0f766e" },
-              { key: "p95", label: "p95", color: "#d93f1c" },
+              { key: "p50", label: "p50", color: "blue" },
+              { key: "p95", label: "p95", color: "orange" },
             ]}
           />
         </Card>
-        <Card title="Spend by team (₹)">
-          <BarSeriesChart
-            rows={spend}
-            x="team"
+        <Card title="Requests and errors per hour">
+          <LineSeriesChart
+            rows={hourly}
+            x="hour"
             series={[
-              { key: "spend", label: "Spend", color: "#d93f1c" },
-              { key: "saved", label: "Saved by cache", color: "#0f766e" },
+              { key: "requests", label: "Requests", color: "blue" },
+              { key: "errors", label: "Errors", color: "red" },
             ]}
           />
         </Card>
-      </div>
-      <Card title="Requests and errors per hour">
-        <LineSeriesChart
-          rows={hourly}
-          x="hour"
+      </Columns>
+      <Card title="Spend by team (₹)">
+        <BarSeriesChart
+          rows={spend}
+          x="team"
           series={[
-            { key: "requests", label: "Requests", color: "#57534e" },
-            { key: "errors", label: "Errors", color: "#dc2626" },
+            { key: "spend", label: "Spend", color: "orange" },
+            { key: "saved", label: "Saved by cache", color: "blue" },
           ]}
         />
       </Card>
@@ -147,35 +176,33 @@ function DashboardBody({ dashboard, hours }: { dashboard: Dashboard; hours: numb
         <Table
           head={[
             "Team",
-            "Requests",
-            "Error rate",
-            "p50",
-            "p95",
-            "Spend",
-            "Saved",
-            "Tokens in / out",
-            "Cache hits",
-            "Fallback",
+            { label: "Requests", numeric: true },
+            { label: "Error rate", numeric: true },
+            { label: "p50", numeric: true },
+            { label: "p95", numeric: true },
+            { label: "Spend", numeric: true },
+            { label: "Saved", numeric: true },
+            { label: "Tokens in / out", numeric: true },
+            { label: "Cache hits", numeric: true },
+            { label: "Fallback", numeric: true },
             "",
           ]}
-          empty={dashboard.teams.length === 0}
+          empty={dashboard.teams.length === 0 && "No requests in this window yet."}
         >
           {dashboard.teams.map((team) => (
             <tr key={team.team_id}>
-              <Td className="font-medium">
-                {team.team_name || <span className="font-mono text-xs">{team.team_id}</span>}
-              </Td>
-              <Td className="tabular-nums">{formatCount(team.requests)}</Td>
-              <Td className="tabular-nums">{formatPercent(team.error_rate)}</Td>
-              <Td className="tabular-nums">{formatMs(team.p50_latency_ms)}</Td>
-              <Td className="tabular-nums">{formatMs(team.p95_latency_ms)}</Td>
-              <Td className="tabular-nums">{formatInr(team.spend_micro_inr)}</Td>
-              <Td className="tabular-nums">{formatInr(team.saved_micro_inr)}</Td>
-              <Td className="tabular-nums">
+              <Td look={team.team_name ? "strong" : "mono"}>{team.team_name || team.team_id}</Td>
+              <Td numeric>{formatCount(team.requests)}</Td>
+              <Td numeric>{formatPercent(team.error_rate)}</Td>
+              <Td numeric>{formatMs(team.p50_latency_ms)}</Td>
+              <Td numeric>{formatMs(team.p95_latency_ms)}</Td>
+              <Td numeric>{formatInr(team.spend_micro_inr)}</Td>
+              <Td numeric>{formatInr(team.saved_micro_inr)}</Td>
+              <Td numeric>
                 {formatCount(team.prompt_tokens)} / {formatCount(team.completion_tokens)}
               </Td>
-              <Td className="tabular-nums">{formatPercent(team.cache_hit_rate)}</Td>
-              <Td className="tabular-nums">{formatPercent(team.fallback_rate)}</Td>
+              <Td numeric>{formatPercent(team.cache_hit_rate)}</Td>
+              <Td numeric>{formatPercent(team.fallback_rate)}</Td>
               <Td>
                 <TextLink href={`/traces${query({ team: team.team_id, hours })}`}>Traces</TextLink>
               </Td>
@@ -183,6 +210,6 @@ function DashboardBody({ dashboard, hours }: { dashboard: Dashboard; hours: numb
           ))}
         </Table>
       </Card>
-    </div>
+    </Stack>
   );
 }

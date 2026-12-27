@@ -627,7 +627,7 @@ Messages are written for humans and never contain stack traces, provider keys or
 
 Next.js app, talking only to the control plane API. Screens: Login · Overview dashboard · Teams (budgets, members) · API keys (create — shown once, revoke, rotate) · Routing policies (form + JSON view, validation) · Model catalog & prices · Prompts (versions, diff, labels, promote/rollback) · Datasets · Eval runs (create, live progress, comparison report, promote winner) · Traces (filter by team/route/status/provider, detail with attempts) · Agent sessions · Shadow reports · A/B experiments · Audit log.
 
-- **As built (G1):** `apps/admin-ui`. Screens: login, dashboard, traces (list, detail, session), prompts (versions side by side, labels, promote/rollback), evals (datasets, run form, report with charts, promote winner), teams with their keys, budgets, limits, topics and routes, agent chat, audit log. One admin token instead of users and roles (FINAL_DAY_PLAN §3 D2); the login page takes one username and password (set on the UI's server), which unlock that token, kept in an httpOnly cookie; pages fetch on the server and browser writes go through the UI's own `/bff/*` routes, so the token never reaches page JavaScript. The *Shadow traffic* screen (G3) shows each route's shadow comparison. Model catalog editing, a prompt diff view and A/B experiments are not built.
+- **As built (G1):** `apps/admin-ui`. Screens: login, dashboard, traces (list, detail, session), prompts (versions side by side, labels, promote/rollback), evals (datasets, run form, report with charts, promote winner), teams (searched and paged) with their keys, budgets, limits, topics and routes as forms, AI providers, agent chat, audit log. One admin token instead of users and roles (FINAL_DAY_PLAN §3 D2); the login page takes one username and password (set on the UI's server), which unlock that token, kept in an httpOnly cookie; pages fetch on the server and browser writes go through the UI's own `/bff/*` routes, so the token never reaches page JavaScript. The *Shadow traffic* screen (G3) shows each route's shadow comparison. The *AI providers* screen shows each provider's key state (set or not, never the key), breaker state and prices; the control plane gets the state from the gateway's internal `GET /internal/providers`, because only the gateway holds provider keys. Every list that grows uses keyset paging, and team pickers search on the server instead of loading all teams. Model catalog editing, a prompt diff view and A/B experiments are not built.
 
 ### 5.20 MCP server (bonus)
 
@@ -649,7 +649,7 @@ Authenticated with an admin JWT; scoped by the caller's org.
 
 ### 6.1 Postgres (control plane — source of truth)
 
-Normalised (3NF), every relation has foreign keys, `NOT NULL` where required, `CHECK` constraints for enums and non-negative money, and indexes only for real query patterns.
+Normalised (3NF), every relation has foreign keys, `NOT NULL` where required, `CHECK` constraints for enums and non-negative money, and indexes only for real query patterns (such as `teams (name, id)` for the paged team list).
 
 | Table | Key columns | Notes |
 |---|---|---|

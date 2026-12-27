@@ -12,10 +12,10 @@ import {
   Td,
   TextLink,
 } from "@/components/ui";
-import { analytics, controlPlane } from "@/lib/api";
+import { analytics, controlPlane, teamChoices } from "@/lib/api";
 import { formatCount, formatInr, formatMs, formatPercent, formatTime } from "@/lib/format";
 import { boundedInt, one, query, uuidOrUndefined } from "@/lib/params";
-import type { ShadowComparison, ShadowReport, Team } from "@/lib/types";
+import type { ShadowComparison, ShadowReport } from "@/lib/types";
 
 function signedMs(value: number): string {
   return `${value > 0 ? "+" : ""}${formatMs(value)}`;
@@ -119,11 +119,11 @@ export default async function ShadowPage({ searchParams }: PageProps<"/shadow">)
   const hours = boundedInt(params.hours, 24, 1, 720);
   const teamId = uuidOrUndefined(params.team);
   const route = (one(params.route) ?? "").slice(0, 64);
-  const [report, { teams }] = await Promise.all([
+  const [report, { teams, selected }] = await Promise.all([
     analytics(() =>
       controlPlane<ShadowReport>(`/shadow${query({ hours, team_id: teamId, route })}`),
     ),
-    controlPlane<{ teams: Team[] }>("/teams"),
+    teamChoices(teamId),
   ]);
 
   return (
@@ -135,7 +135,7 @@ export default async function ShadowPage({ searchParams }: PageProps<"/shadow">)
       <Stack>
         <ReportFilter
           teams={teams}
-          teamId={teamId}
+          team={selected}
           route={route}
           hours={hours}
           resetHref="/shadow"
@@ -145,9 +145,8 @@ export default async function ShadowPage({ searchParams }: PageProps<"/shadow">)
         ) : report.comparisons.length === 0 ? (
           <Card>
             <Muted>
-              No shadow results in this window. Give a route a candidate (
-              <Mono>{'"shadow": {"deployment": "…", "sample_rate": 0.1}'}</Mono> on the team page)
-              and run the shadow worker.
+              No shadow results in this window. Open a team, then Models, then More settings, and
+              pick a model to test in the background. The shadow worker must be running.
             </Muted>
           </Card>
         ) : (

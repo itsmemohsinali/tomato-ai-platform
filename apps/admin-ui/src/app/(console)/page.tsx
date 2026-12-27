@@ -14,10 +14,10 @@ import {
   Td,
   TextLink,
 } from "@/components/ui";
-import { analytics, controlPlane } from "@/lib/api";
+import { analytics, controlPlane, teamChoices } from "@/lib/api";
 import { formatCount, formatInr, formatMs, formatPercent } from "@/lib/format";
 import { boundedInt, query, uuidOrUndefined } from "@/lib/params";
-import type { Dashboard, Figures, Team } from "@/lib/types";
+import type { Dashboard, Figures } from "@/lib/types";
 
 const WINDOWS = [1, 6, 24, 168, 720];
 const MICRO = 1_000_000;
@@ -30,9 +30,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
   const hours = boundedInt(params.hours, 24, 1, 720);
   const teamId = uuidOrUndefined(params.team);
-  const [dashboard, { teams }] = await Promise.all([
+  const [dashboard, { teams, selected }] = await Promise.all([
     analytics(() => controlPlane<Dashboard>(`/dashboard${query({ hours, team_id: teamId })}`)),
-    controlPlane<{ teams: Team[] }>("/teams"),
+    teamChoices(teamId),
   ]);
 
   return (
@@ -42,7 +42,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         description="Requests, latency, errors and spend from the per-minute trace rollup."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <TeamPicker teams={teams} selected={teamId} allowAll />
+            <TeamPicker teams={teams} selected={selected} allowAll />
             <Segmented
               label="Time window"
               options={WINDOWS.map((value) => ({
@@ -172,7 +172,7 @@ function DashboardBody({ dashboard, hours }: { dashboard: Dashboard; hours: numb
           ]}
         />
       </Card>
-      <Card title="By team">
+      <Card title="Top teams by spend">
         <Table
           head={[
             "Team",

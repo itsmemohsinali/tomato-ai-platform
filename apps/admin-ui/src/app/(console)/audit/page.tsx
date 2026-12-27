@@ -4,7 +4,7 @@ import { formatTime } from "@/lib/format";
 import { uuidOrUndefined } from "@/lib/params";
 import type { AuditPage } from "@/lib/types";
 
-const PAGE = 50;
+const PAGE = 25;
 
 export default async function AuditLogPage({ searchParams }: PageProps<"/audit">) {
   const before = uuidOrUndefined((await searchParams).before);
@@ -38,6 +38,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/audit">
           ))}
         </Table>
         <Pager
+          shown={page.entries.length}
           first={before ? { href: "/audit", label: "Newest" } : undefined}
           next={
             page.next_before

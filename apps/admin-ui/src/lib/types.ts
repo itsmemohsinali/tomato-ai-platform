@@ -93,7 +93,19 @@ export type BudgetPolicy = {
   strict: boolean;
 };
 
-export type RoutePolicy = Record<string, unknown>;
+export type RoutePolicy = {
+  strategy: "cheapest" | "fastest" | "best_quality";
+  candidates: string[];
+  strict_model: boolean;
+  max_attempts: number;
+  per_attempt_timeout_ms: number;
+  ttft_timeout_ms: number;
+  total_deadline_ms: number;
+  max_output_tokens: number | null;
+  cache: { enabled: boolean; ttl_s: number; allow_high_temperature: boolean };
+  guardrails: { pii_mode: "redact" | "block"; schema_repair: boolean };
+  shadow: { deployment: string; sample_rate: number } | null;
+};
 
 export type ApiKey = {
   id: string;
@@ -117,6 +129,28 @@ export type Team = {
   routes: Record<string, RoutePolicy>;
   keys: ApiKey[];
 };
+
+export type TeamPage = { teams: Team[]; next_after: string | null };
+export type TeamName = { id: string; name: string };
+
+export type ProviderStatus = "ready" | "no_key" | "paused" | "failing" | "disabled" | "unknown";
+
+export type Provider = {
+  name: string;
+  host: string;
+  status: ProviderStatus;
+  has_key: boolean | null;
+  models: {
+    id: string;
+    model: string;
+    tier: string;
+    is_enabled: boolean;
+    price_input_usd_per_mtok: string;
+    price_output_usd_per_mtok: string;
+  }[];
+};
+
+export type ProviderCheck = { is_live: boolean; detail: string };
 
 export type IssuedKey = { team_id: string; key_id: string; api_key: string };
 

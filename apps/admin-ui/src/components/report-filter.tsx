@@ -1,18 +1,20 @@
 import type { ReactNode } from "react";
 
-import { Button, ButtonLink, Card, Field, FormRow, Input, Select } from "@/components/ui";
+import { TeamField } from "@/components/team-picker";
+import { Button, ButtonLink, Card, Field, FormRow, Input } from "@/components/ui";
+import type { TeamName } from "@/lib/types";
 
 /** The filter row of a report page; it submits to the page itself, so the URL holds the choice. */
 export function ReportFilter({
   teams,
-  teamId,
+  team,
   route,
   hours,
   resetHref,
   children,
 }: {
-  teams: { id: string; name: string }[];
-  teamId: string | undefined;
+  teams: TeamName[];
+  team: TeamName | undefined;
   route: string;
   hours: number;
   resetHref: string;
@@ -22,14 +24,7 @@ export function ReportFilter({
     <Card>
       <FormRow method="get">
         <Field label="Team" className="min-w-44 flex-1">
-          <Select name="team" defaultValue={teamId ?? ""}>
-            <option value="">All teams</option>
-            {teams.map((team) => (
-              <option key={team.id} value={team.id}>
-                {team.name}
-              </option>
-            ))}
-          </Select>
+          <TeamField key={team?.id ?? "all"} teams={teams} selected={team} />
         </Field>
         <Field label="Route" className="min-w-36 flex-1">
           <Input name="route" defaultValue={route} maxLength={64} placeholder="any" />

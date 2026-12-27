@@ -70,27 +70,26 @@ export function BudgetForm({ teamId, budget }: { teamId: string; budget: BudgetP
   return (
     <form onSubmit={save} className="space-y-3">
       <Columns count={2}>
-        <Field label="Rupee limit (₹ per month)">
+        <Field label="Rupees per month (₹)">
           <Input
             inputMode="decimal"
             value={inr}
             onChange={(e) => setInr(e.target.value)}
-            placeholder="none"
+            placeholder="no limit"
           />
         </Field>
-        <Field label="Token limit (per month)">
+        <Field label="Tokens per month">
           <Input
             type="number"
             min={0}
             value={tokens}
             onChange={(e) => setTokens(e.target.value)}
-            placeholder="none"
+            placeholder="no limit"
           />
         </Field>
       </Columns>
       <Checkbox checked={strict} onChange={(e) => setStrict(e.target.checked)}>
-        Strict: refuse a request unless its full estimated cost still fits. Off: allow while any
-        budget is left (a small overshoot is possible).
+        Never go over: also refuse a request that might not fit in what is left
       </Checkbox>
       <FormMessage message={message} />
       <div className="flex flex-wrap gap-2">

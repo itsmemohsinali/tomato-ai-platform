@@ -13,6 +13,7 @@ import {
   MessageCircle,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
   Users,
   X,
   type LucideIcon,
@@ -38,6 +39,7 @@ const GROUPS: NavLink[][] = [
   ],
   [
     { href: "/teams", label: "Teams & keys", icon: Users },
+    { href: "/providers", label: "AI providers", icon: Plug },
     { href: "/audit", label: "Audit log", icon: ListTree },
   ],
 ];

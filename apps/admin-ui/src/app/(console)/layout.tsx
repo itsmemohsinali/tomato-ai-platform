@@ -10,9 +10,8 @@ export default function ConsoleLayout({ children }: LayoutProps<"/">) {
         {mockProviders() && (
           <div className="mb-3">
             <Notice tone="warning" role="note">
-              <strong className="font-medium">Mock providers.</strong> Every model answer, latency
-              and cost on these screens comes from the mock provider: the numbers show the pipeline
-              works, not how real models perform.
+              <strong className="font-medium">Demo mode.</strong> Answers come from a mock provider.
+              Teams, traffic and costs are sample data, not real usage.
             </Notice>
           </div>
         )}

@@ -1,18 +1,31 @@
 import { TeamPicker } from "@/components/team-picker";
 import { RunStatus } from "@/components/run-status";
-import { Card, Columns, Notice, PageHeader, Stack, Table, Td, TextLink } from "@/components/ui";
-import { controlPlane } from "@/lib/api";
+import {
+  Card,
+  Columns,
+  Notice,
+  PageHeader,
+  Pager,
+  Stack,
+  Table,
+  Td,
+  TextLink,
+} from "@/components/ui";
+import { controlPlane, teamChoices } from "@/lib/api";
 import { formatTime } from "@/lib/format";
-import { uuidOrUndefined } from "@/lib/params";
-import type { Dataset, Deployment, EvalRun, PromptSummary, Team } from "@/lib/types";
+import { query, uuidOrUndefined } from "@/lib/params";
+import type { Dataset, Deployment, EvalRun, PromptSummary } from "@/lib/types";
 
 import { DatasetUpload } from "./dataset-upload";
 import { NewRunForm } from "./new-run-form";
 
+const RUNS_PER_PAGE = 10;
+
 export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
-  const { teams } = await controlPlane<{ teams: Team[] }>("/teams");
-  const requested = uuidOrUndefined((await searchParams).team);
-  const teamId = teams.some((team) => team.id === requested) ? requested : teams[0]?.id;
+  const params = await searchParams;
+  const { teams, selected } = await teamChoices(uuidOrUndefined(params.team));
+  const team = selected ?? teams[0];
+  const teamId = team?.id;
   if (!teamId) {
     return (
       <>
@@ -21,9 +34,12 @@ export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
       </>
     );
   }
-  const [{ datasets }, { runs }, { prompts }, { deployments }] = await Promise.all([
+  const before = uuidOrUndefined(params.before);
+  const [{ datasets }, { runs, next_before }, { prompts }, { deployments }] = await Promise.all([
     controlPlane<{ datasets: Dataset[] }>(`/teams/${teamId}/datasets`),
-    controlPlane<{ runs: EvalRun[] }>(`/teams/${teamId}/eval-runs?limit=50`),
+    controlPlane<{ runs: EvalRun[]; next_before: string | null }>(
+      `/teams/${teamId}/eval-runs${query({ limit: RUNS_PER_PAGE, before })}`,
+    ),
     controlPlane<{ prompts: PromptSummary[] }>(`/teams/${teamId}/prompts`),
     controlPlane<{ deployments: Deployment[] }>("/deployments"),
   ]);
@@ -34,7 +50,7 @@ export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
       <PageHeader
         title="Evals"
         description="Run a dataset through prompt versions × models via the gateway, then compare."
-        actions={<TeamPicker teams={teams} selected={teamId} />}
+        actions={<TeamPicker teams={teams} selected={team} />}
       />
       <Stack>
         <Card title="Runs">
@@ -66,6 +82,20 @@ export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
               </tr>
             ))}
           </Table>
+          <Pager
+            shown={runs.length}
+            first={
+              before ? { href: `/evals${query({ team: teamId })}`, label: "Newest" } : undefined
+            }
+            next={
+              next_before
+                ? {
+                    href: `/evals${query({ team: teamId, before: next_before })}`,
+                    label: "Older →",
+                  }
+                : undefined
+            }
+          />
         </Card>
         <Columns count={2}>
           <Card title="New run">

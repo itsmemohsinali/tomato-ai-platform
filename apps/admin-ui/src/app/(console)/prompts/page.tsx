@@ -1,16 +1,16 @@
 import { TeamPicker } from "@/components/team-picker";
 import { Badge, Card, Notice, PageHeader, Stack, Table, Td, TextLink } from "@/components/ui";
-import { controlPlane } from "@/lib/api";
+import { controlPlane, teamChoices } from "@/lib/api";
 import { formatTime } from "@/lib/format";
 import { uuidOrUndefined } from "@/lib/params";
-import type { PromptSummary, Team } from "@/lib/types";
+import type { PromptSummary } from "@/lib/types";
 
 import { NewPromptForm } from "./new-prompt-form";
 
 export default async function PromptsPage({ searchParams }: PageProps<"/prompts">) {
-  const { teams } = await controlPlane<{ teams: Team[] }>("/teams");
-  const requested = uuidOrUndefined((await searchParams).team);
-  const teamId = teams.some((team) => team.id === requested) ? requested : teams[0]?.id;
+  const { teams, selected } = await teamChoices(uuidOrUndefined((await searchParams).team));
+  const team = selected ?? teams[0];
+  const teamId = team?.id;
   const prompts = teamId
     ? (await controlPlane<{ prompts: PromptSummary[] }>(`/teams/${teamId}/prompts`)).prompts
     : [];
@@ -20,7 +20,7 @@ export default async function PromptsPage({ searchParams }: PageProps<"/prompts"
       <PageHeader
         title="Prompts"
         description="Versioned prompts. Requests pick one with X-Tomato-Prompt: name@label."
-        actions={<TeamPicker teams={teams} selected={teamId} />}
+        actions={<TeamPicker teams={teams} selected={team} />}
       />
       {!teamId ? (
         <Notice>Create a team first.</Notice>

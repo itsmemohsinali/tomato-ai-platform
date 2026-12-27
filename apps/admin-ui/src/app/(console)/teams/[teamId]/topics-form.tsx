@@ -34,15 +34,7 @@ export function TopicsForm({ teamId, topics }: { teamId: string; topics: string[
 
   return (
     <form onSubmit={save} className="space-y-3">
-      <Field
-        label="Topics, one per line"
-        hint={
-          <>
-            A request mentioning one is refused with 400 <code>blocked_topic</code>. Matching is by
-            keywords today; matching by meaning needs the embedding server.
-          </>
-        }
-      >
+      <Field label="Topics, one per line" hint="A request that uses one of these words is refused.">
         <Textarea
           value={text}
           onChange={(e) => setText(e.target.value)}

@@ -292,6 +292,7 @@ export default async function EvalRunPage({ params, searchParams }: PageProps<"/
             ))}
           </div>
           <Pager
+            shown={items.items.length}
             first={after ? { href: `/evals/${report.id}`, label: "First page" } : undefined}
             next={
               items.next_after

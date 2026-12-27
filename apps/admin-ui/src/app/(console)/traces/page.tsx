@@ -9,9 +9,9 @@ import {
   Select,
   Stack,
 } from "@/components/ui";
-import { analytics, controlPlane } from "@/lib/api";
+import { analytics, controlPlane, teamChoices } from "@/lib/api";
 import { boundedInt, one, query, uuidOrUndefined } from "@/lib/params";
-import type { Team, TracePage } from "@/lib/types";
+import type { TracePage } from "@/lib/types";
 
 const STATUSES = ["ok", "client_error", "server_error"] as const;
 const PAGE = 50;
@@ -24,20 +24,20 @@ export default async function TracesPage({ searchParams }: PageProps<"/traces">)
   const statusParam = one(params.status);
   const status = STATUSES.find((value) => value === statusParam);
   const before = (one(params.before) ?? "").slice(0, 100) || undefined;
-  const [page, { teams }] = await Promise.all([
+  const [page, { teams, selected }] = await Promise.all([
     analytics(() =>
       controlPlane<TracePage>(
         `/traces${query({ hours, team_id: teamId, route, status, before, limit: PAGE })}`,
       ),
     ),
-    controlPlane<{ teams: Team[] }>("/teams"),
+    teamChoices(teamId),
   ]);
 
   return (
     <>
       <PageHeader title="Traces" description="Every request through the gateway, newest first." />
       <Stack>
-        <ReportFilter teams={teams} teamId={teamId} route={route} hours={hours} resetHref="/traces">
+        <ReportFilter teams={teams} team={selected} route={route} hours={hours} resetHref="/traces">
           <Field label="Status" className="min-w-28 flex-1">
             <Select name="status" defaultValue={status ?? ""}>
               <option value="">Any</option>
@@ -53,6 +53,7 @@ export default async function TracesPage({ searchParams }: PageProps<"/traces">)
           <Card title="Requests">
             <TraceTable traces={page.traces} />
             <Pager
+              shown={page.traces.length}
               first={
                 before
                   ? {

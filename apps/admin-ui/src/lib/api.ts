@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { agentUrl, controlPlaneUrl } from "@/lib/config";
 import { SESSION_COOKIE } from "@/lib/session";
+import type { TeamName } from "@/lib/types";
 
 export class ApiError extends Error {
   constructor(
@@ -77,6 +78,26 @@ export async function analytics<T>(load: () => Promise<T>): Promise<T | null> {
   } catch (error) {
     if (error instanceof ApiError && error.code === "analytics_unavailable") {
       return null;
+    }
+    throw error;
+  }
+}
+
+/** The first teams by name for a team picker, and the selected team when it exists. */
+export async function teamChoices(
+  selectedId: string | undefined,
+): Promise<{ teams: TeamName[]; selected: TeamName | undefined }> {
+  const { teams } = await controlPlane<{ teams: TeamName[] }>("/team-names");
+  const listed = teams.find((team) => team.id === selectedId);
+  if (listed || !selectedId) {
+    return { teams, selected: listed };
+  }
+  try {
+    const { id, name } = await controlPlane<TeamName>(`/teams/${selectedId}`);
+    return { teams, selected: { id, name } };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return { teams, selected: undefined };
     }
     throw error;
   }

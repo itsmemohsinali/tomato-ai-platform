@@ -82,15 +82,25 @@ export function Td({
 
 type PageLink = { href: string; label: string };
 
-/** Links under a list: back to the start, and on to the next page. */
-export function Pager({ first, next }: { first?: PageLink; next?: PageLink }) {
-  if (!first && !next) {
-    return null;
-  }
+/** Under a list: how much is shown, a link back to the start, and one to the next page. */
+export function Pager({
+  shown,
+  first,
+  next,
+}: {
+  shown: number;
+  first?: PageLink;
+  next?: PageLink;
+}) {
   return (
-    <nav aria-label="Pages" className="mt-3 flex justify-end gap-2">
-      {first && <ButtonLink href={first.href}>{first.label}</ButtonLink>}
-      {next && <ButtonLink href={next.href}>{next.label}</ButtonLink>}
+    <nav aria-label="Pages" className="mt-3 flex min-h-8 items-center justify-between gap-2">
+      <span className="text-xs text-ink-muted">
+        {shown} on this page{next ? "" : " · end of list"}
+      </span>
+      <span className="flex gap-2">
+        {first && <ButtonLink href={first.href}>{first.label}</ButtonLink>}
+        {next && <ButtonLink href={next.href}>{next.label}</ButtonLink>}
+      </span>
     </nav>
   );
 }

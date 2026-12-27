@@ -10,6 +10,7 @@
         --gateway-url http://127.0.0.1:8002 --metrics-url http://127.0.0.1:9101/metrics \
         --mock-url http://127.0.0.1:8101
 
+Several gateways: give `--gateway-url` and `--metrics-url` one address per process.
 Run it against mock providers only: it sends thousands of requests.
 """
 
@@ -19,6 +20,7 @@ import json
 import math
 import os
 import platform
+import random
 import re
 import statistics
 import sys
@@ -27,6 +29,7 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -51,6 +54,12 @@ class Histogram:
             self.count - earlier.count,
             self.total - earlier.total,
         )
+
+    def add(self, other: "Histogram") -> None:
+        for bound, n in other.buckets.items():
+            self.buckets[bound] = self.buckets.get(bound, 0.0) + n
+        self.count += other.count
+        self.total += other.total
 
     def quantile(self, q: float) -> float:
         """Linear interpolation inside the bucket holding the q-th observation, as Prometheus'
@@ -112,21 +121,38 @@ class Run:
     total_s: list[float] = field(default_factory=list)
 
 
+async def scrape(metrics_urls: list[str]) -> Histogram:
+    """The streaming overhead histogram, added up over every gateway process."""
+    combined = Histogram()
+    async with httpx.AsyncClient(timeout=10) as scraper:
+        for url in metrics_urls:
+            combined.add(parse_histogram((await scraper.get(url)).text, "true"))
+    return combined
+
+
 async def client_loop(
-    http: httpx.AsyncClient, args: argparse.Namespace, run: Run, stop_at: float
+    http: httpx.AsyncClient, base_url: str, args: argparse.Namespace, run: Run, stop_at: float
 ) -> None:
     headers = {"Authorization": f"Bearer {args.api_key}", "X-Tomato-Route": args.route}
+    marker = f"[mock:words={args.answer_words}] " if args.answer_words else ""
     while time.monotonic() < stop_at:
+        if args.pause_ms:
+            # Random around the average, so the clients do not all send at the same instant.
+            await asyncio.sleep(random.uniform(0, 2 * args.pause_ms / 1000))  # noqa: S311
         # A unique message per request: a cache hit would skip the provider and skew both sides.
         body = {
             "model": args.model,
             "stream": True,
-            "messages": [{"role": "user", "content": f"Load test {uuid.uuid4()}: say hello."}],
+            "messages": [
+                {"role": "user", "content": f"{marker}Load test {uuid.uuid4()}: say hello."}
+            ],
         }
         started = time.perf_counter()
         first: float | None = None
         try:
-            async with http.stream("POST", "/v1/chat/completions", json=body, headers=headers) as r:
+            async with http.stream(
+                "POST", f"{base_url}/v1/chat/completions", json=body, headers=headers
+            ) as r:
                 if r.status_code != 200:
                     await r.aread()
                     run.errors[f"http_{r.status_code}"] += 1
@@ -156,33 +182,30 @@ async def program_mock(mock_url: str, providers: list[str], first_chunk_ms: int)
             (await mock.post("/_program", json=behaviour)).raise_for_status()
 
 
-async def main(args: argparse.Namespace) -> dict[str, object]:
+async def main(args: argparse.Namespace) -> dict[str, Any]:
     if args.mock_url:
         await program_mock(args.mock_url, args.providers, args.first_chunk_ms)
-    async with httpx.AsyncClient(timeout=10) as scraper:
-        before = parse_histogram((await scraper.get(args.metrics_url)).text, "true")
+    before = await scrape(args.metrics_url)
     limits = httpx.Limits(
         max_connections=args.concurrency + 10, max_keepalive_connections=args.concurrency + 10
     )
     run = Run()
-    async with httpx.AsyncClient(base_url=args.gateway_url, timeout=60, limits=limits) as http:
+    # Each client stays on one gateway; with several, they are shared out evenly.
+    urls = [args.gateway_url[i % len(args.gateway_url)] for i in range(args.concurrency)]
+    async with httpx.AsyncClient(timeout=60, limits=limits) as http:
         if args.warmup_s:
             await asyncio.gather(
                 *(
-                    client_loop(http, args, Run(), time.monotonic() + args.warmup_s)
-                    for _ in range(args.concurrency)
+                    client_loop(http, url, args, Run(), time.monotonic() + args.warmup_s)
+                    for url in urls
                 )
             )
-            async with httpx.AsyncClient(timeout=10) as scraper:
-                before = parse_histogram((await scraper.get(args.metrics_url)).text, "true")
+            before = await scrape(args.metrics_url)
         started = time.monotonic()
         stop_at = started + args.duration_s
-        await asyncio.gather(
-            *(client_loop(http, args, run, stop_at) for _ in range(args.concurrency))
-        )
+        await asyncio.gather(*(client_loop(http, url, args, run, stop_at) for url in urls))
         elapsed = time.monotonic() - started
-    async with httpx.AsyncClient(timeout=10) as scraper:
-        after = parse_histogram((await scraper.get(args.metrics_url)).text, "true")
+    after = await scrape(args.metrics_url)
     if args.mock_url:
         async with httpx.AsyncClient(base_url=args.mock_url, timeout=10) as mock:
             await mock.delete("/_program")
@@ -192,7 +215,10 @@ async def main(args: argparse.Namespace) -> dict[str, object]:
     cross_check = [max(0.0, ttfb - delay_s) for ttfb in run.ttfb_s]
     errors = sum(run.errors.values())
     return {
+        "gateways": len(args.gateway_url),
         "concurrency": args.concurrency,
+        "pause_ms": args.pause_ms,
+        "answer_words": args.answer_words,
         "duration_s": round(elapsed, 1),
         "requests": run.requests,
         "throughput_rps": round(run.requests / elapsed, 1),
@@ -219,19 +245,36 @@ async def main(args: argparse.Namespace) -> dict[str, object]:
     }
 
 
+def brief(result: dict[str, Any]) -> str:
+    overhead = result["gateway_histogram_ms"]
+    return (
+        f"{result['gateways']} gateways, {result['concurrency']} streams, "
+        f"{result['answer_words'] or 'a few'} words per answer: "
+        f"{result['throughput_rps']} requests/s, errors {result['errors'] or 'none'}, "
+        f"overhead p50 {overhead['p50']} ms, p95 {overhead['p95']} ms, p99 {overhead['p99']} ms"
+    )
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
-    parser.add_argument("--gateway-url", default="http://127.0.0.1:8002")
-    parser.add_argument("--metrics-url", default="http://127.0.0.1:9101/metrics")
+    parser.add_argument("--gateway-url", nargs="+", default=["http://127.0.0.1:8002"])
+    parser.add_argument("--metrics-url", nargs="+", default=["http://127.0.0.1:9101/metrics"])
     parser.add_argument("--mock-url", default="", help="program the mock's first-chunk delay")
     parser.add_argument("--providers", nargs="+", default=["openai", "anthropic", "gemini"])
     parser.add_argument("--api-key", default=os.environ.get("TOMATO_LOADTEST_API_KEY", ""))
     parser.add_argument("--model", default="auto")
     parser.add_argument("--route", default="default")
     parser.add_argument("--concurrency", type=int, default=50)
+    parser.add_argument(
+        "--pause-ms", type=int, default=0, help="average wait before a client's request"
+    )
+    parser.add_argument(
+        "--answer-words", type=int, default=0, help="long answers, streamed at a model's speed"
+    )
     parser.add_argument("--duration-s", type=float, default=60.0)
     parser.add_argument("--warmup-s", type=float, default=5.0)
     parser.add_argument("--first-chunk-ms", type=int, default=200)
+    parser.add_argument("--brief", action="store_true", help="print one line")
     parser.add_argument("--json", default="", help="also write the result to this file")
     args = parser.parse_args()
     if not args.api_key:
@@ -243,6 +286,6 @@ if __name__ == "__main__":
     arguments = parse_args()
     result = asyncio.run(main(arguments))
     text = json.dumps(result, indent=2)
-    sys.stdout.write(text + "\n")
+    sys.stdout.write((brief(result) if arguments.brief else text) + "\n")
     if arguments.json:
         Path(arguments.json).write_text(text + "\n", encoding="utf-8")

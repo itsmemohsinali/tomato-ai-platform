@@ -7,6 +7,7 @@ every provider in the catalog. Failures are programmed per provider with `POST /
 
 The answer text is chosen from the request itself, so it needs no state between calls:
 - `[mock:echo]` in a user message: the last user message is repeated back.
+- `[mock:words=200]`: an answer of that many words, streamed at the speed of a real model.
 - a request for JSON gets `{"answer": "Hello from <provider>."}`, unless a user message holds
   `[mock:json-bad-once]` (broken JSON, then a good answer to the repair call, recognised by the
   broken answer in its history) or `[mock:json-bad-always]` (broken JSON every time).
@@ -15,6 +16,7 @@ The answer text is chosen from the request itself, so it needs no state between 
 """
 
 import asyncio
+import re
 import uuid
 from collections import Counter, deque
 from collections.abc import AsyncIterator, Callable
@@ -41,6 +43,8 @@ HANG_S = 3_600
 WORDS = ("Hello", " from", " {provider}", ".")
 USAGE = {"prompt_tokens": 11, "completion_tokens": 4}
 ECHO_MARKER = "[mock:echo]"
+WORDS_MARKER = re.compile(r"\[mock:words=(\d{1,4})\]")
+WORD_PAUSE_S = 0.025  # about 40 words a second
 JSON_BAD_ONCE_MARKER = "[mock:json-bad-once]"
 JSON_BAD_ALWAYS_MARKER = "[mock:json-bad-always]"
 # Not JSON at all, so it fails both a JSON schema and a plain JSON-object check.
@@ -126,6 +130,8 @@ def _text(provider: str, body: dict[str, Any] | None = None) -> list[str]:
     user_texts = [_message_text(m) for m in messages if m.get("role") == "user"]
     if user_texts and ECHO_MARKER in user_texts[-1]:
         return [user_texts[-1]]
+    if user_texts and (long_answer := WORDS_MARKER.search(user_texts[-1])):
+        return ["word "] * int(long_answer[1])
     if body is not None and _wants_json(body):
         repairing = any(
             m.get("role") == "assistant" and _message_text(m) == BROKEN_JSON for m in messages
@@ -160,13 +166,16 @@ async def _delay_first_byte(behaviour: Behaviour) -> None:
         await asyncio.sleep(behaviour.value / 1000)
 
 
-def _sse(events: Callable[[], AsyncIterator[bytes]], behaviour: Behaviour) -> StreamingResponse:
+def _sse(
+    events: Callable[[], AsyncIterator[bytes]], behaviour: Behaviour, pause_s: float
+) -> StreamingResponse:
     async def body() -> AsyncIterator[bytes]:
         await _delay_first_byte(behaviour)
         sent = 0
         async for event in events():
             yield event
             sent += 1
+            await asyncio.sleep(pause_s)
             if behaviour.mode is Mode.DIE_MID_STREAM and sent == 2:
                 raise ProviderStreamAbortedError("programmed mid-stream failure")
 
@@ -259,7 +268,7 @@ async def openai_chat(request: Request) -> Response:
             yield _openai_event({**usage_chunk, "usage": USAGE})
         yield b"data: [DONE]\n\n"
 
-    return _sse(events, behaviour)
+    return _sse(events, behaviour, WORD_PAUSE_S if len(words) > len(WORDS) else 0)
 
 
 def _anthropic_event(payload: dict[str, Any]) -> bytes:
@@ -330,7 +339,7 @@ async def anthropic_messages(request: Request) -> Response:
         )
         yield _anthropic_event({"type": "message_stop"})
 
-    return _sse(events, behaviour)
+    return _sse(events, behaviour, WORD_PAUSE_S if len(words) > len(WORDS) else 0)
 
 
 async def program(request: Request) -> Response:

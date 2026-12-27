@@ -1,0 +1,25 @@
+# Load test overlay: fake providers, nothing published on the host. Used by infra/loadtest.sh,
+# which runs it as a separate Compose project so that it shares nothing with a live stack.
+
+services:
+  mock-provider:
+    build:
+      context: ..
+      dockerfile: infra/docker/python-service.Dockerfile
+      target: mock-provider
+      args:
+        PACKAGE: tomato-mock-provider
+
+  seed-catalog:
+    command: ["tomato-control", "seed-catalog", "infra/seed/catalog.mock.json"]
+
+  control-plane:
+    environment:
+      TOMATO_TEST_HOOKS_ENABLED: "true"
+
+  gateway:
+    environment:
+      TOMATO_TEI_URL: ""
+      TOMATO_PROVIDER_API_KEYS__OPENAI: mock
+      TOMATO_PROVIDER_API_KEYS__ANTHROPIC: mock
+      TOMATO_PROVIDER_API_KEYS__GEMINI: mock

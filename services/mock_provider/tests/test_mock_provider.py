@@ -51,6 +51,18 @@ async def test_lasting_default_applies_until_reset(mock: httpx.AsyncClient) -> N
     assert recovered.json()["content"][0]["text"] == "Hello from anthropic."
 
 
+async def test_long_answers_have_the_asked_number_of_words(
+    mock: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tomato_mock_provider.app.WORD_PAUSE_S", 0)
+    messages = [{"role": "user", "content": "[mock:words=30] tell me more"}]
+    streamed = await mock.post(
+        "/openai/v1/chat/completions", json={"model": "m", "messages": messages, "stream": True}
+    )
+
+    assert streamed.text.count('"content":"word "') == 30
+
+
 async def test_streams_end_with_the_provider_specific_terminator(mock: httpx.AsyncClient) -> None:
     openai = await mock.post("/openai/v1/chat/completions", json={**CHAT, "stream": True})
     anthropic = await mock.post("/anthropic/v1/messages", json={**CHAT, "stream": True})

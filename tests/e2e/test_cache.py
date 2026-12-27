@@ -147,16 +147,22 @@ async def test_cache_hits_show_in_traces_and_the_minute_rollup(
             row = rows[0]
             break
         await asyncio.sleep(0.1)
-    rollup = await clickhouse.query(
-        "SELECT sum(exact_hits), sum(saved_micro_inr) FROM traces_minute"
-        " WHERE team_id = {team:String}",
-        parameters={"team": team_id},
-    )
+    # ClickHouse stores the trace first and adds it to the rollup a moment later.
+    exact_hits = saved = 0
+    for _ in range(TRACE_WAIT_S * 10):
+        rollup = await clickhouse.query(
+            "SELECT sum(exact_hits), sum(saved_micro_inr) FROM traces_minute"
+            " WHERE team_id = {team:String}",
+            parameters={"team": team_id},
+        )
+        exact_hits, saved = rollup.result_rows[0]
+        if exact_hits:
+            break
+        await asyncio.sleep(0.1)
 
     assert row["cache"] == "exact"
     assert row["cost_micro_inr"] == 0
     assert row["saved_micro_inr"] > 0
-    exact_hits, saved = rollup.result_rows[0]
     assert exact_hits >= 1
     assert saved >= row["saved_micro_inr"]
 

@@ -102,7 +102,7 @@ Plus an **Admin UI**, a **load test** for gateway overhead and **shadow traffic*
 | M7 | Trace per request, dashboard with p50/p95, error rate, spend by team | ✅ Built and tested |
 | M8 | Refund agent with tools through the gateway, traces visible | ✅ Built and tested |
 | G1 | Admin UI for teams, keys, budgets and policies | ✅ Built and tested |
-| G2 | Load test, 50 streams, gateway overhead | ✅ Built; under 50 ms for 50 users at a normal pace, not yet for 50 non-stop streams; server run pending |
+| G2 | Load test, 50 streams, gateway overhead | ✅ Met on the server: p95 35 ms at 50 streams |
 | G3 | Shadow traffic with a comparison report | ✅ Built and tested |
 
 Every item, with commands and API calls, is in the **[full guide](docs/GUIDE.md)**.
@@ -177,18 +177,16 @@ With `TOMATO_TEST_HOOKS_ENABLED=true`, the graders' hooks are on: `POST /api/eva
 
 The gateway measures its own overhead (`gateway_overhead_seconds`): time to the first byte minus the time spent waiting on providers. `tools/loadtest/stream_load.py` drives N streaming clients against mock providers that answer after a fixed 200 ms.
 
-**Local run, not production numbers:** Windows 11, 12 logical CPUs, two gateway processes, a single-threaded Python stand-in for Redis.
+**On the deployment server** (`bash infra/loadtest.sh`, 2026-12-27): 4 CPU cores shared with the live site, two gateway processes, Redis 8, fake providers. **The 50 ms target is met.**
 
 | Load on two gateways | Throughput | Errors | Overhead p50 | p95 | p99 |
 |---|---|---|---|---|---|
-| **50 users, about 1 s between questions** | 37 req/s | 0 | 8.8 ms | **19.8 ms** | 31.8 ms |
-| **60 users reading 200-word answers** (about 50 streams open at once) | 6.4 req/s | 0 | 8.6 ms | **28.2 ms** | 47.7 ms |
-| 1 stream, no pause | 4.5 req/s | 0 | 7.2 ms | 13.0 ms | 16.6 ms |
-| 10 streams, no pause | 40 req/s | 0 | 26 ms | 49.1 ms | 81 ms |
-| 25 streams, no pause | 80 req/s | 0 | 55 ms | 197 ms | 245 ms |
-| 50 streams, no pause | 117 req/s | 0 | 91 ms | **249 ms** | 844 ms |
+| 1 stream, no pause | 4.8 req/s | 0 | 3.9 ms | 5.9 ms | 7.6 ms |
+| 10 streams, no pause | 47 req/s | 0 | 4.8 ms | 11.6 ms | 33.5 ms |
+| 50 streams, 200-word answers | 9.1 req/s | 0 | 5.6 ms | 18.9 ms | 30.0 ms |
+| **50 streams, no pause** | 209 req/s | 0 | 10.5 ms | **35.3 ms** | 125 ms |
 
-**The 50 ms target is met for 50 users at a normal pace, and missed here for 50 clients that never pause**, which ask for about 250 requests a second. There the stand-in Redis is close to its limit, so the real figure comes from the server: `bash infra/loadtest.sh` measures it on a temporary copy with fake providers. The load test also found and fixed two faults: a slow connection pool and lost traces. Details and the profile are in [the guide](docs/GUIDE.md#load-test-gateway-overhead).
+No trace was lost. The load test also found and fixed two faults: a slow connection pool and lost traces. Details and the profile are in [the guide](docs/GUIDE.md#load-test-gateway-overhead).
 
 ---
 

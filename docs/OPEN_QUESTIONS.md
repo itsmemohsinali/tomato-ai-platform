@@ -13,7 +13,7 @@ Items 8–12 list everything in [FINAL_DAY_PLAN.md](FINAL_DAY_PLAN.md) that cann
 | 3 | Public-key endpoint (JWKS) | Open | Nothing |
 | 4 | Meaning match (semantic layer of the M4 cache) | **Closed (2026-12-27):** built, see [M4_PLAN.md](M4_PLAN.md) §8 | Nothing |
 | 5 | How to test the meaning match on this machine | **Closed (2026-12-27):** real model in a throwaway environment; no vector search needed ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)) | Nothing |
-| 6 | Compose end-to-end suites have never run | Open, **before submission** | Final proof |
+| 6 | Compose end-to-end suites have never run | Ready: `bash infra/e2e.sh`; first run open, **before submission** | Final proof |
 | 7 | Blocked topics by meaning (M5b) | **Closed (2026-12-27):** measured and left out, it refuses normal questions | Nothing |
 | 8 | Real LLM provider keys | Open, **before submission** | Real eval report (M6), real agent behaviour (M8), shadow quality (G3), judge scorer, real fallback |
 | 9 | A real Redis 8 (pub/sub between processes, real latency) | Open, **before submission** | "Promote within 1 s" live proof (M6), live config push, load-test numbers (G2) |
@@ -65,6 +65,8 @@ The M4 cache has two layers ([M4_PLAN.md](M4_PLAN.md)):
 `tests/e2e` (including `test_limits.py` and `test_cache.py`) needs the full compose stack, and this machine has no Docker. Nothing has been checked with real provider keys either.
 
 **Options:** run them in CI, or on a machine with Docker, before submission.
+
+**Update (2026-12-27):** `bash infra/e2e.sh` runs them on the server in a temporary copy with fake providers. Tried here first without Docker, against two gateways, the stand-in stores and a small proxy: 16 of 19 pass. The other three need the embedding model (1) or Docker (2).
 
 **Update (2026-12-25):** the final-day plan adds `tests/e2e/test_guardrails.py` (already written) plus e2e checks for prompts, evals, the agent and shadow traffic. All of them wait on the same Docker host (item 12).
 
@@ -122,14 +124,14 @@ The M5 blocked-topics policy has two layers ([M5_PLAN.md](M5_PLAN.md)):
 **What waits on it:**
 - **M6 "promote without a deploy, within 1 s":** promote publishes the new team config. Locally, tests apply the published message in-process; the live proof (two running gateways switch at once) needs real pub/sub.
 - **Live config changes in general** (budgets, routes, topics, prompts, made from the Admin UI or the API) reaching running gateways without a restart. This includes an eval run started for a team whose prompt was created after the team's first gateway request: the running gateway does not know the prompt yet, and every job fails with `prompt_not_found` (seen in the delivery live run). Locally the gateways are restarted after `project-all`, and the G1 live check makes every change before a team's first gateway request. Key revocation does not wait on this: the gateway reads the revocation marker from Redis on every request.
-- **G2 load numbers:** gateway overhead includes Redis round trips, and the stand-in Redis overstates them. Locally (README table) 50 users at a normal pace are under 50 ms (p95 19.8 ms); 50 non-stop streams are not (p95 249 ms), with the stand-in close to its limit.
+- **G2 load numbers:** closed on 2026-12-27. On the server with Redis 8, p95 is 35 ms at 50 non-stop streams (README table).
 
 **Options:** the same three as item 5: Docker Desktop, a portable Redis 8 build (deleted after testing), or CI / the deployment VM (item 12). One real Redis 8 settles items 5 and 9 together.
 
 **Steps once it exists:**
 1. Point `TOMATO_TEST_REDIS_URL` and the live env at it; run the full suite. The pub/sub test should then pass.
 2. Live: two gateways, promote `refund-agent` v1 → v2, and measure the time until both serve v2. The target is under 1 s.
-3. Run `bash infra/loadtest.sh` on the server (Docker image with uvloop and httptools, real Redis 8, two gateways) and add its figures to the README. If p95 at 50 non-stop streams is not under 50 ms, raise the gateway `replicas` and measure again; record the replica count.
+3. Done (2026-12-27): `bash infra/loadtest.sh` on the server, p95 35 ms at 50 streams with two gateways.
 
 ## 10. A ClickHouse server for the live demo
 

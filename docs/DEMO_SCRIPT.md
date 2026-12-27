@@ -128,7 +128,7 @@ d. **JSON repair:** the same call with `response_format` (json_schema) and `[moc
 
 Open the README section **Load test: gateway overhead**.
 
-> "The gateway measures its own overhead: time to first byte minus time spent waiting on providers. On a Windows machine with a Python stand-in for Redis, 50 users at a normal pace see p95 20 ms. 50 clients that never pause see 249 ms, which misses the 50 ms target here, and I'm saying so. The load test also found two real faults, a slow connection pool and lost traces, and both are fixed. One command, `infra/loadtest.sh`, repeats it on the server with real Redis."
+> "The gateway measures its own overhead: time to first byte minus time spent waiting on providers. On this server, 50 clients that never pause see p95 35 ms, under the 50 ms target, at about 209 requests a second with no errors. The load test also found two real faults, a slow connection pool and lost traces, and both are fixed. One command, `infra/loadtest.sh`, repeats it."
 
 ## 9:00 — Shadow report (45 s)
 

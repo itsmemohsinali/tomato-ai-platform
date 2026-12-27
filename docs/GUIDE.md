@@ -19,7 +19,7 @@ An internal AI platform for Tomato's product teams: one OpenAI-compatible LLM ga
 | M7 Observability (async traces, dashboard) | ✅ (Grafana cut for time) | [Traces](#traces), [Dashboard](#dashboard-and-trace-views) |
 | M8 Refund agent | ✅ | [Refund agent](#refund-agent-reference-app) |
 | G1 Admin UI | ✅ | [Admin UI](#admin-ui) |
-| G2 Load test | ✅ scripts and metric; locally under 50 ms for 50 users at a normal pace, not for 50 non-stop streams | [Load test](#load-test-gateway-overhead) |
+| G2 Load test | ✅ met on the server: p95 35 ms at 50 streams | [Load test](#load-test-gateway-overhead) |
 | G3 Shadow traffic | ✅ | [Shadow traffic](#shadow-traffic) |
 
 ```mermaid
@@ -333,6 +333,17 @@ Useful options: several addresses after `--gateway-url` and `--metrics-url` (one
 
 **On the server:** `bash infra/loadtest.sh` builds a temporary copy of the stack (its own Compose project, network and volumes, fake providers, two gateways, real Redis), measures it and removes it. A live stack on the same machine is not touched, but shares the CPU for about two minutes.
 
+**Server results (2026-12-27): the 50 ms target is met.** 4 CPU cores shared with the live stack, Redis 8, uvloop.
+
+| Load on two gateways | Throughput | Errors | Overhead p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| 1 stream, no pause | 4.8 req/s | 0 | 3.9 ms | 5.9 ms | 7.6 ms |
+| 10 streams, no pause | 47 req/s | 0 | 4.8 ms | 11.6 ms | 33.5 ms |
+| 50 streams, 200-word answers | 9.1 req/s | 0 | 5.6 ms | 18.9 ms | 30.0 ms |
+| **50 streams, no pause** | 209 req/s | 0 | 10.5 ms | **35.3 ms** | 125 ms |
+
+No trace was lost.
+
 **Local results (2026-12-27). These are not production numbers.** Windows 11, AMD Ryzen, 12 logical CPUs, Python 3.13, no uvloop. Everything on one machine, with **the stand-in Redis (fakeredis, single-threaded Python), not Redis 8**.
 
 | Load on two gateways | Throughput | Errors | Overhead p50 | p95 | p99 |
@@ -346,7 +357,7 @@ Useful options: several addresses after `--gateway-url` and `--metrics-url` (one
 
 What this shows:
 - **Normal use meets the target.** 50 users who pause about a second between questions, or about 50 long answers streaming at once, stay under 50 ms at p95.
-- **50 clients that never pause miss it here** (p95 249 ms). They ask for about 250 requests a second. The stand-in Redis was 88% busy with two gateways, so it limits this case; `infra/loadtest.sh` gives the figure with real Redis.
+- **50 clients that never pause miss it here** (p95 249 ms). They ask for about 250 requests a second. The stand-in Redis was 88% busy with two gateways, so it limits this case; with real Redis the server stays at 35 ms (above).
 - No request failed at any level.
 
 What the load test found, and the fix:
@@ -451,8 +462,7 @@ Eval run from that live check (`refund-decision`, 30 cases, **mock providers**; 
 - **Mock providers only.** No real provider key has been used. Eval accuracy, agent behaviour and shadow agreement on mocks prove the plumbing, not quality ([open question 8](OPEN_QUESTIONS.md)).
 - **Blocked topics by meaning (M5b)** were measured and left out: the model refused normal questions such as "Do you sell non alcoholic drinks?" for `alcohol` (question 7).
 - **Config push between running gateways** needs real Redis pub/sub. Locally a promote reaches a gateway that has not cached the team at once; an already-warm gateway gets it after a restart or `project-all` (question 9).
-- **Load target:** p95 overhead is under 50 ms for 50 users at a normal pace, and 249 ms for 50 streams that never pause, on two local Windows processes with the stand-in Redis. `infra/loadtest.sh` on the server gives the figure with real Redis.
-- **Not deployed yet:** no live URL, the compose end-to-end suites have not run, and the security scans are not done (questions 6 and 12).
+- **Still to do on the server:** the first run of the end-to-end suites (`infra/e2e.sh`) and the security scans (questions 6 and 12).
 - **Cut for time:** admin users and roles (one admin token instead), the outbox relay, the judge and embedding eval scorers, Grafana dashboards, a prompt diff view, A/B routing, the MCP server, the Postman collection and the JWKS endpoint. The list with what happens instead is in [FINAL_DAY_PLAN.md §6](FINAL_DAY_PLAN.md).
 - Gemini is listed as a provider but has no key yet (question 1).
 
@@ -467,7 +477,13 @@ uv run pytest                             # integration tests need Docker; they 
 
 Integration tests start Postgres, Redis and ClickHouse containers. To run them against stores you already have (disposable ones: tests truncate, flush and recreate them), set `TOMATO_TEST_DATABASE_URL`, `TOMATO_TEST_REDIS_URL`, `TOMATO_TEST_CLICKHOUSE_URL` (`http://user:password@host:8123`) and `TOMATO_TEST_ORDERS_DATABASE_URL` (the refund agent's tests).
 
-End-to-end checks (resilience, limits, traces, cache) against the full stack with fake providers:
+End-to-end checks (resilience, limits, traces, cache, guardrails) against the full stack with fake providers. On any Docker host, also next to a live stack, this runs them in a temporary copy and removes it:
+
+```bash
+bash infra/e2e.sh
+```
+
+By hand, on a machine without a live stack:
 
 ```bash
 docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.test.yml up -d --build

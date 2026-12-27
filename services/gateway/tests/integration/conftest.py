@@ -47,6 +47,15 @@ def _docker_available() -> bool:
     return True
 
 
+@pytest.fixture(autouse=True)
+def _provider_calls_reach_respx(monkeypatch: pytest.MonkeyPatch) -> None:
+    """respx only intercepts httpx's own transport; without this a test would call the internet.
+    The real transport is covered by `test_provider_transport.py`."""
+    monkeypatch.setattr(
+        "tomato_gateway.providers.registry.AiohttpTransport", httpx.AsyncHTTPTransport
+    )
+
+
 @pytest.fixture(scope="session")
 def redis_url() -> Iterator[str]:
     if EXTERNAL_REDIS_URL:

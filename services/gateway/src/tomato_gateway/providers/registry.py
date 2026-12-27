@@ -1,6 +1,7 @@
 """Builds one adapter per configured provider and owns their long-lived HTTP clients."""
 
 import httpx
+from httpx_aiohttp import AiohttpTransport
 
 from tomato_common.projection import ProviderConfig
 from tomato_gateway.providers.anthropic import AnthropicAdapter
@@ -29,16 +30,16 @@ class ProviderRegistry:
             return adapter
         api_key = self._settings.provider_api_keys[provider.name].get_secret_value()
         client = httpx.AsyncClient(
-            http2=True,
+            # httpx's own connection pool checks every open connection on every call, which took
+            # a third of the gateway's CPU at 50 streams; this one takes a free connection.
+            transport=AiohttpTransport(
+                limits=httpx.Limits(max_connections=self._settings.provider_max_connections)
+            ),
             # Reads default to the stream idle limit; each call passes its own read timeout.
+            # The connect limit includes the wait for a free connection.
             timeout=httpx.Timeout(
                 self._settings.stream_idle_timeout_s,
                 connect=self._settings.provider_connect_timeout_s,
-                pool=self._settings.provider_pool_timeout_s,
-            ),
-            limits=httpx.Limits(
-                max_connections=self._settings.provider_max_connections,
-                max_keepalive_connections=self._settings.provider_max_connections,
             ),
         )
         self._clients.append(client)

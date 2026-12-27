@@ -30,6 +30,11 @@
 		reverse_proxy control-plane:8000
 	}
 
+	# MCP server for AI apps (compose profile `mcp`). When it is not running, only this path fails.
+	handle /mcp {
+		reverse_proxy mcp-server:8000
+	}
+
 	# Admin UI, including its own server routes under /bff/*; it reaches the control plane and
 	# the refund agent over the internal network, so neither needs a public route of its own.
 	handle {

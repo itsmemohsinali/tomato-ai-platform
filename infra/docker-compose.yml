@@ -326,6 +326,27 @@ services:
     depends_on:
       - control-plane
 
+  # Read-only questions about the platform for AI apps, at /mcp. Off unless started with
+  # `--profile mcp`; it needs TOMATO_MCP_TOKEN and TOMATO_ADMIN_TOKEN (see .env.example).
+  mcp-server:
+    profiles: [mcp]
+    mem_limit: 256m
+    build:
+      context: ..
+      dockerfile: infra/docker/python-service.Dockerfile
+      target: mcp-server
+      args:
+        PACKAGE: tomato-mcp-server
+    environment:
+      TOMATO_MCP_TOKEN: ${TOMATO_MCP_TOKEN:-}
+      TOMATO_MCP_PUBLIC_HOST: ${TOMATO_MCP_PUBLIC_HOST:-localhost}
+      TOMATO_CLICKHOUSE_URL: http://tomato:${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}@clickhouse:8123/tomato
+      TOMATO_CONTROL_PLANE_URL: http://control-plane:8000
+      TOMATO_ADMIN_TOKEN: ${TOMATO_ADMIN_TOKEN:-}
+    restart: unless-stopped
+    depends_on:
+      - control-plane
+
   caddy:
     mem_limit: 256m
     image: caddy:2

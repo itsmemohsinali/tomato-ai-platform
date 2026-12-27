@@ -41,6 +41,12 @@ CMD ["uvicorn", "tomato_control.main:create_app", "--factory", "--host", "0.0.0.
 FROM runtime AS workers
 CMD ["tomato-workers", "trace"]
 
+# Read-only questions about the platform for AI apps, over MCP.
+FROM runtime AS mcp-server
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+CMD ["uvicorn", "tomato_mcp.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
 # The refund-agent reference app: a team's own service, calling LLMs only through the gateway.
 FROM runtime AS refund-agent
 COPY apps/refund_agent/alembic.ini apps/refund_agent/alembic.ini

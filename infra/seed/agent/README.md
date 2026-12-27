@@ -1,5 +1,6 @@
 # Refund agent seed
 
+- `setup.py`: creates the agent's team, route and prompt; run by `infra/start-agent.sh`.
 - `refund-agent.v1.json`: the `refund-agent` prompt, as the body for
   `POST /api/v1/prompts/{id}/versions`. Label it `production`; the agent sends
   `X-Tomato-Prompt: refund-agent@production` and the customer's name as `customer_name`.
@@ -17,4 +18,5 @@
 | TMT-2007 | CUST-02 | still out for delivery: denied |
 
 On the mock providers a scripted brain drives the tools (it reads the order id, the reason words
-and any ₹ amount from the customer's message). Real behaviour needs real models.
+and any ₹ amount from the customer's message). With real Gemini (3.5 Flash-Lite, 2026-12-27), all
+these paths except TMT-2005 were tried, plus another customer's order: 7 of 7 ended as listed.

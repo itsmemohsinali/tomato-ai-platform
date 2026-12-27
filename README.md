@@ -11,7 +11,7 @@ Routing and fallbacks, budgets, caching, guardrails, a prompt registry, evals an
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-control%20plane-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-limits%20%C2%B7%20cache%20%C2%B7%20streams-DC382D?logo=redis&logoColor=white)
 ![ClickHouse](https://img.shields.io/badge/ClickHouse-traces-FFCC01?logo=clickhouse&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-1082%20passing-2EA44F)
+![Tests](https://img.shields.io/badge/tests-1100%20passing-2EA44F)
 
 </div>
 
@@ -177,7 +177,7 @@ With `TOMATO_TEST_HOOKS_ENABLED=true`, the graders' hooks are on: `POST /api/eva
 
 ## Proof that it works
 
-- **1082 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
+- **1100 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
 - **22 of 22 end-to-end tests** on the deployment server, against the full Docker stack with fake providers and the real embedding model (`bash infra/e2e.sh`).
 - **84 of 84 live checks** with every service running: the graders' contract on two gateway replicas, prompts and promote, an eval run, the agent through a provider outage, the dashboard, every Admin UI screen, shadow traffic and a load run.
 - **No phone number, email, Aadhaar or PAN** found in any service log during that run.

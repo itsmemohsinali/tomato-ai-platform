@@ -149,7 +149,7 @@ In an AI app connected to `/mcp` ([guide](GUIDE.md#mcp-server-ask-from-an-ai-app
 
 ## 9:45 — Close (15 s)
 
-> "Everything you saw is tested: 1082 automated tests against real Postgres, 22 end-to-end tests on this server, and a live check of 84 points across all services. What still needs real infrastructure is written down, with the exact steps, in the open questions."
+> "Everything you saw is tested: 1100 automated tests against real Postgres, 22 end-to-end tests on this server, and a live check of 84 points across all services. What still needs real infrastructure is written down, with the exact steps, in the open questions."
 
 ---
 

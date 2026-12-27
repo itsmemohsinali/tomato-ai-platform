@@ -221,7 +221,7 @@ Each adapter implements exactly:
 - `parse_response(body) -> ChatCompletion` (non-stream)
 - `iter_stream(response) -> AsyncIterator[ChatCompletionChunk]` (stream, already in OpenAI format)
 - `extract_usage(...) -> Usage` (prompt, completion, cached tokens)
-- `classify_error(status, body, exc) -> ErrorClass` (`RETRYABLE`, `RATE_LIMITED`, `FATAL_CLIENT`, `FATAL_PROVIDER`)
+- `classify_error(status, body, exc) -> ErrorClass` (`RETRYABLE`, `RATE_LIMITED`, `FATAL_CLIENT`, `FATAL_PROVIDER`, `MODEL_UNAVAILABLE`)
 
 **Anthropic translation essentials:** `system` messages → top-level `system`; `tool` role messages → `tool_result` content blocks; OpenAI `tools` → Anthropic `tools` with `input_schema`; stream events `content_block_start(tool_use)` + `input_json_delta` → OpenAI `tool_calls` deltas; `message_start`/`message_delta` usage → OpenAI `usage`; `stop_reason` → `finish_reason` (`end_turn→stop`, `tool_use→tool_calls`, `max_tokens→length`).
 
@@ -242,7 +242,7 @@ Resolution order for the `model` field:
 
 1. Known deployment id → that deployment first, then **same-tier deployments on other providers** as fallbacks (unless the route policy sets `strict_model: true`).
 2. Known alias → the policy strategy named by the alias.
-3. **Unknown name (including `auto`) → the team's route policy** (§5.4). Never a 404 — the brief requires this.
+3. **Unknown name (including `auto`) → the team's route policy** (§5.4), after the best model of `TOMATO_PREFERRED_PROVIDER` when that is set. Never a 404 — the brief requires this.
 
 Capability filter is applied first: a request with `tools` only considers deployments with `supports_tools`; with `response_format.json_schema` only those that support it (or that we can enforce via repair).
 
@@ -289,7 +289,8 @@ Ties are broken by the next criterion, then by deployment id (deterministic): ch
 | `RETRYABLE` | 500, 502, 503, 504, connect error, read timeout before first byte | retry same deployment once with backoff, then fall back |
 | `RATE_LIMITED` | 429 from provider | **no retry on same provider**; mark short cooldown (honour `Retry-After`), fall back immediately |
 | `FATAL_CLIENT` | 400 invalid request, 413 context too long | return to caller as 400 — another provider would fail the same way (except context-length: try a larger-context candidate) |
-| `FATAL_PROVIDER` | 401/403 from provider (our key is wrong) | fall back, raise alert metric |
+| `FATAL_PROVIDER` | 401, 402 or 403 from provider, or a 400 that says our key is wrong or our credit is used up | fall back, raise alert metric |
+| `MODEL_UNAVAILABLE` | 404 from provider (it retired the model) | next model, breaker untouched |
 
 **Backoff:** exponential with full jitter — `sleep = random(0, min(cap, base × 2^attempt))`, `base = 100 ms`, `cap = 2 s`, always bounded by the remaining deadline. Jitter prevents all replicas retrying in lockstep (thundering herd).
 

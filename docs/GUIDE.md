@@ -140,6 +140,10 @@ uv run tomato-control set-route <team-id> refund-agent \
   --policy '{"strategy": "fastest", "max_attempts": 3, "ttft_timeout_ms": 8000}'
 ```
 
+`TOMATO_PREFERRED_PROVIDER=gemini` in `.env` makes one provider the first choice for every request that names no model: its best-ranked model is asked first, whatever the route's strategy, and the others follow in the strategy's order. A named model or an alias such as `tomato-cheap` is not affected. Unset, the strategy decides alone.
+
+A provider that is out of credit, refuses the key or has retired the model does not fail the request: the next provider is asked. Only a mistake in the request itself comes back as a 400.
+
 Failed calls are retried once on the same model (5xx, connection errors), then the next model is tried; a 429 moves on at once and pauses that provider for its `Retry-After`; a timeout moves on. A shared circuit breaker in Redis stops traffic to a failing provider on every replica and lets single probe requests test it again after a cooldown. Response headers `X-Tomato-Provider`, `X-Tomato-Model` and `X-Tomato-Attempts` show who answered and after how many calls.
 
 With test hooks on, `X-Tomato-Chaos: fail-provider=<name>[,<name>]` makes the gateway treat those providers as failed for that one request (no network call, breaker untouched).

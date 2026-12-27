@@ -3,11 +3,12 @@
 import argparse
 import asyncio
 import contextlib
+import random
 import signal
 import sys
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -24,8 +25,10 @@ from tomato_common.api_keys import (
 from tomato_common.logging import configure_logging
 from tomato_common.money import inr_to_micro_inr
 from tomato_common.projection import BudgetPolicy, RoutePolicy
+from tomato_control.analytics import AnalyticsUnavailableError
 from tomato_control.api import ControlPlane
 from tomato_control.db import create_engine
+from tomato_control.demo import DemoSeed, seed_demo
 from tomato_control.eval_worker import EvalWorker, EvalWorkerSettings
 from tomato_control.main import build_control_plane
 from tomato_control.services import (
@@ -51,6 +54,8 @@ async def _run(command: Command) -> None:
     try:
         sys.stdout.write(await command(control_plane) + "\n")
     finally:
+        await control_plane.providers.close()
+        await control_plane.analytics.close()
         await control_plane.redis.aclose()
         await control_plane.engine.dispose()
 
@@ -139,6 +144,35 @@ def _create_team(name: str, rpm: int | None, budget_inr: Decimal | None) -> Comm
     return command
 
 
+async def _delete_test_teams(control_plane: ControlPlane) -> str:
+    """Traces go first: if the trace store is down nothing is deleted, and a rerun finds all."""
+    team_ids = await control_plane.teams.test_team_ids()
+    if team_ids:
+        await control_plane.analytics.forget_teams(team_ids)
+    count = await control_plane.teams.delete_teams(CLI_ACTOR, team_ids)
+    return f"Deleted {count} test teams with their keys and traces."
+
+
+def _seed_demo(file: Path) -> Command:
+    seed = DemoSeed.model_validate_json(file.read_bytes())
+
+    async def command(control_plane: ControlPlane) -> str:
+        result = await seed_demo(
+            control_plane,
+            CLI_ACTOR,
+            seed,
+            file.parent,
+            datetime.now(UTC),
+            random.Random(),  # noqa: S311 - invented numbers, not security
+        )
+        return (
+            f"Created {result.created} demo teams ({result.skipped} already there) "
+            f"with {result.events} sample requests."
+        )
+
+    return command
+
+
 async def _run_eval_worker() -> None:
     settings = EvalWorkerSettings()
     configure_logging(settings.log_level, json_output=settings.log_json)
@@ -208,6 +242,9 @@ def _parser() -> argparse.ArgumentParser:
     create_team_parser.add_argument("--name", required=True)
     create_team_parser.add_argument("--rpm", type=_positive_int, help="Requests/min of the key")
     create_team_parser.add_argument("--budget-inr", type=Decimal, help="Monthly rupee budget")
+    demo_parser = commands.add_parser("seed-demo", help="Create sample teams with sample traffic")
+    demo_parser.add_argument("file", type=Path)
+    commands.add_parser("delete-test-teams", help="Delete the teams the graders' hook created")
     commands.add_parser("generate-signing-key", help="Print a new Ed25519 key pair")
     commands.add_parser("eval-worker", help="Answer eval jobs through the gateway")
 
@@ -257,6 +294,10 @@ def _command(args: argparse.Namespace) -> Command:
             return _project_all
         case "create-team":
             return _create_team(args.name, args.rpm, args.budget_inr)
+        case "seed-demo":
+            return _seed_demo(args.file)
+        case "delete-test-teams":
+            return _delete_test_teams
         case "set-route":
             return _set_route(args.team_id, args.name, RoutePolicy.model_validate_json(args.policy))
         case "delete-route":
@@ -294,5 +335,6 @@ def main() -> None:
         InvalidTopicsError,
         TeamExistsError,
         LookupError,
+        AnalyticsUnavailableError,
     ) as exc:
         parser.exit(2, f"error: {exc}\n")

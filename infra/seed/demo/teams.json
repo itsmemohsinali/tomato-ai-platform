@@ -1,0 +1,428 @@
+{
+  "teams": [
+    {
+      "name": "Customer Support",
+      "rpm_limit": 600,
+      "budget_inr": "3000",
+      "blocked_topics": [
+        "politics",
+        "crypto trading"
+      ],
+      "routes": {
+        "live-chat": {
+          "strategy": "fastest"
+        },
+        "complaints": {
+          "strategy": "best_quality"
+        }
+      },
+      "prompts": [
+        {
+          "name": "support-reply",
+          "description": "Answers a customer's question about an order",
+          "versions": [
+            {
+              "messages": [
+                {
+                  "role": "system",
+                  "content": "You are a support agent at Tomato, a food delivery app. Be polite and brief."
+                },
+                {
+                  "role": "user",
+                  "content": "{{question}}"
+                }
+              ],
+              "variables_schema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                }
+              }
+            },
+            {
+              "messages": [
+                {
+                  "role": "system",
+                  "content": "You are a support agent at Tomato, a food delivery app. Be polite, answer in at most 3 sentences, and offer a human agent if you are not sure."
+                },
+                {
+                  "role": "user",
+                  "content": "{{question}}"
+                }
+              ],
+              "variables_schema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                }
+              },
+              "temperature": 0.2
+            }
+          ],
+          "labels": {
+            "production": 2,
+            "canary": 2
+          }
+        },
+        {
+          "name": "chat-summary",
+          "description": "Sums up a finished chat for the ticket",
+          "versions": [
+            {
+              "messages": [
+                {
+                  "role": "system",
+                  "content": "Summarise this support chat in 2 lines: the problem, then the outcome."
+                },
+                {
+                  "role": "user",
+                  "content": "{{chat}}"
+                }
+              ],
+              "variables_schema": {
+                "type": "object",
+                "properties": {
+                  "chat": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                }
+              }
+            }
+          ],
+          "labels": {
+            "production": 1
+          }
+        }
+      ],
+      "traffic": {
+        "requests_per_day": 70,
+        "prompt_tokens": 620,
+        "completion_tokens": 140,
+        "cache_share": 0.22
+      }
+    },
+    {
+      "name": "Payments & Refunds",
+      "rpm_limit": 300,
+      "budget_inr": "1500",
+      "routes": {
+        "refund-check": {
+          "strategy": "best_quality",
+          "max_attempts": 3
+        }
+      },
+      "prompts": [
+        {
+          "name": "refund-decision",
+          "description": "Decides if a refund is approved, denied or sent to a person",
+          "versions": [
+            "../evals/refund-decision.v1.json",
+            "../evals/refund-decision.v2.json"
+          ],
+          "labels": {
+            "production": 2
+          }
+        }
+      ],
+      "eval": {
+        "dataset": "refund-cases",
+        "file": "../evals/refund-cases.jsonl",
+        "prompt": "refund-decision",
+        "versions": [
+          1,
+          2
+        ],
+        "deployments": [
+          "openai/gpt-4.1-mini",
+          "anthropic/claude-haiku-5-5"
+        ],
+        "scorer": {
+          "type": "json_fields_match",
+          "fields": [
+            "decision",
+            "amount_inr"
+          ]
+        }
+      },
+      "traffic": {
+        "requests_per_day": 38,
+        "prompt_tokens": 480,
+        "completion_tokens": 60,
+        "cache_share": 0.05
+      }
+    },
+    {
+      "name": "Delivery Operations",
+      "rpm_limit": 400,
+      "budget_inr": "1200",
+      "routes": {
+        "rider-help": {
+          "strategy": "fastest"
+        }
+      },
+      "prompts": [
+        {
+          "name": "rider-message",
+          "description": "Writes a short update for a delivery partner",
+          "versions": [
+            {
+              "messages": [
+                {
+                  "role": "system",
+                  "content": "Write one short, clear message to a delivery partner. No emojis."
+                },
+                {
+                  "role": "user",
+                  "content": "{{situation}}"
+                }
+              ],
+              "variables_schema": {
+                "type": "object",
+                "properties": {
+                  "situation": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                }
+              }
+            }
+          ],
+          "labels": {
+            "production": 1
+          }
+        }
+      ],
+      "traffic": {
+        "requests_per_day": 46,
+        "prompt_tokens": 310,
+        "completion_tokens": 70,
+        "cache_share": 0.18
+      }
+    },
+    {
+      "name": "Restaurant Partners",
+      "rpm_limit": 200,
+      "budget_inr": "1000",
+      "routes": {
+        "menu-text": {
+          "strategy": "best_quality"
+        }
+      },
+      "prompts": [
+        {
+          "name": "menu-description",
+          "description": "Writes a dish description for the menu",
+          "versions": [
+            {
+              "messages": [
+                {
+                  "role": "system",
+                  "content": "Write a menu description of at most 25 words. Never invent ingredients."
+                },
+                {
+                  "role": "user",
+                  "content": "Dish: {{dish}}. Ingredients: {{ingredients}}"
+                }
+              ],
+              "variables_schema": {
+                "type": "object",
+                "properties": {
+                  "dish": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "ingredients": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                }
+              },
+              "temperature": 0.7
+            }
+          ],
+          "labels": {
+            "production": 1
+          }
+        }
+      ],
+      "traffic": {
+        "requests_per_day": 28,
+        "prompt_tokens": 260,
+        "completion_tokens": 90,
+        "cache_share": 0.08
+      }
+    },
+    {
+      "name": "Search & Discovery",
+      "rpm_limit": 900,
+      "budget_inr": "800",
+      "routes": {
+        "query-rewrite": {
+          "strategy": "fastest"
+        }
+      },
+      "traffic": {
+        "requests_per_day": 60,
+        "prompt_tokens": 140,
+        "completion_tokens": 24,
+        "cache_share": 0.35
+      }
+    },
+    {
+      "name": "Growth & Marketing",
+      "rpm_limit": 120,
+      "budget_inr": "1500",
+      "blocked_topics": [
+        "competitor pricing"
+      ],
+      "prompts": [
+        {
+          "name": "push-notification",
+          "description": "Drafts a push notification for an offer",
+          "versions": [
+            {
+              "messages": [
+                {
+                  "role": "system",
+                  "content": "Write a push notification of at most 90 characters. Honest, no false urgency."
+                },
+                {
+                  "role": "user",
+                  "content": "{{offer}}"
+                }
+              ],
+              "variables_schema": {
+                "type": "object",
+                "properties": {
+                  "offer": {
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                }
+              },
+              "temperature": 0.8
+            }
+          ],
+          "labels": {
+            "production": 1
+          }
+        }
+      ],
+      "routes": {
+        "campaign-copy": {
+          "strategy": "best_quality"
+        }
+      },
+      "traffic": {
+        "requests_per_day": 18,
+        "prompt_tokens": 420,
+        "completion_tokens": 260,
+        "cache_share": 0
+      }
+    },
+    {
+      "name": "Fraud & Safety",
+      "rpm_limit": 150,
+      "budget_inr": "2000",
+      "routes": {
+        "case-review": {
+          "strategy": "best_quality"
+        }
+      },
+      "traffic": {
+        "requests_per_day": 16,
+        "prompt_tokens": 1400,
+        "completion_tokens": 180,
+        "cache_share": 0
+      }
+    },
+    {
+      "name": "R&D",
+      "rpm_limit": 100,
+      "budget_inr": "2500",
+      "routes": {
+        "experiments": {
+          "strategy": "best_quality"
+        }
+      },
+      "traffic": {
+        "requests_per_day": 14,
+        "prompt_tokens": 1800,
+        "completion_tokens": 520,
+        "cache_share": 0
+      }
+    },
+    {
+      "name": "Offshore Support",
+      "rpm_limit": 300,
+      "budget_inr": "1000",
+      "blocked_topics": [
+        "politics"
+      ],
+      "routes": {
+        "translation": {
+          "strategy": "fastest"
+        }
+      },
+      "traffic": {
+        "requests_per_day": 34,
+        "prompt_tokens": 380,
+        "completion_tokens": 190,
+        "cache_share": 0.12
+      }
+    },
+    {
+      "name": "Service Quality",
+      "rpm_limit": 100,
+      "budget_inr": "600",
+      "routes": {
+        "review-tagging": {
+          "strategy": "cheapest"
+        }
+      },
+      "traffic": {
+        "requests_per_day": 22,
+        "prompt_tokens": 520,
+        "completion_tokens": 40,
+        "cache_share": 0.1
+      }
+    },
+    {
+      "name": "Data & Analytics",
+      "rpm_limit": 60,
+      "budget_inr": "900",
+      "routes": {
+        "report-summary": {
+          "strategy": "best_quality"
+        }
+      },
+      "traffic": {
+        "requests_per_day": 9,
+        "prompt_tokens": 2600,
+        "completion_tokens": 420,
+        "cache_share": 0
+      }
+    },
+    {
+      "name": "People & HR",
+      "rpm_limit": 60,
+      "budget_inr": "300",
+      "blocked_topics": [
+        "salaries"
+      ],
+      "traffic": {
+        "requests_per_day": 7,
+        "prompt_tokens": 540,
+        "completion_tokens": 210,
+        "cache_share": 0.05
+      }
+    }
+  ]
+}

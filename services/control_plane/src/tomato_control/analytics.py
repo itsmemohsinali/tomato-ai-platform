@@ -8,7 +8,7 @@ session views read `traces FINAL`, which hides redelivered duplicates.
 
 import asyncio
 import uuid
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -27,7 +27,11 @@ ClickHouseFactory = Callable[[], Awaitable[AsyncClient]]
 TraceStatus = Literal["ok", "client_error", "server_error"]
 
 MAX_SESSION_CALLS = 500
+# The dashboard lists the biggest spenders; its totals still cover every team.
+MAX_DASHBOARD_TEAMS = 50
 SHADOW_SAMPLES_PER_COMPARISON = 5
+# Tables holding rows of one team.
+TEAM_TABLES = ("traces", "traces_minute", "shadow_results")
 # Upper bound of the trace list's time order when no cursor is given (year 2286, inside the
 # DateTime64 range).
 _NO_CURSOR_MS = 10**13 - 1
@@ -59,7 +63,8 @@ SELECT team_id, grouping(team_id) = 1 AS is_total, {_DASHBOARD_TOTALS}
 FROM traces_minute
 WHERE {_WINDOW}
 GROUP BY GROUPING SETS ((team_id), ())
-ORDER BY is_total DESC, spend_micro_inr DESC, team_id"""  # noqa: S608
+ORDER BY is_total DESC, spend_micro_inr DESC, team_id
+LIMIT {{rows:UInt32}}"""  # noqa: S608
 
 _DASHBOARD_HOURLY = f"""
 SELECT toUnixTimestamp(toStartOfHour(minute)) AS hour_s, {_DASHBOARD_TOTALS}
@@ -325,7 +330,10 @@ class Analytics:
         # Whole hours, so the first bar of the hourly chart is not a partial one.
         since = (until - timedelta(hours=hours)).replace(minute=0, second=0, microsecond=0)
         parameters = {"since_s": int(since.timestamp()), "team_id": str(team_id or "")}
-        by_team = await self._rows(_DASHBOARD_BY_TEAM, parameters)
+        # One more row than teams: the all-teams total comes first.
+        by_team = await self._rows(
+            _DASHBOARD_BY_TEAM, {**parameters, "rows": MAX_DASHBOARD_TEAMS + 1}
+        )
         hourly = await self._rows(_DASHBOARD_HOURLY, parameters)
         teams = [row for row in by_team if not row["is_total"]]
         names = await self._team_names(row["team_id"] for row in teams)
@@ -430,6 +438,19 @@ class Analytics:
                 for row in summaries
             ],
         )
+
+    async def forget_teams(self, team_ids: Collection[uuid.UUID]) -> None:
+        """Delete everything the trace store holds about these teams."""
+        client = await self._connected()
+        parameters = {"team_ids": [str(team_id) for team_id in team_ids]}
+        for table in TEAM_TABLES:
+            try:
+                await client.command(
+                    f"DELETE FROM {table} WHERE team_id IN {{team_ids:Array(String)}}",  # noqa: S608
+                    parameters=parameters,
+                )
+            except OperationalError as exc:
+                raise AnalyticsUnavailableError("The trace store cannot be reached.") from exc
 
     async def close(self) -> None:
         if self._client is not None:

@@ -162,7 +162,6 @@ def gateway(start_gateway: StartGateway, redis_url: str) -> StartGateway:
         settings = {
             "redis_cache_url": redis_url,
             "redis_cache_timeout_s": 2.0,
-            "trace_emit_timeout_s": 2.0,
             "retry_backoff_base_s": 0.001,
             "retry_backoff_cap_s": 0.002,
             "test_hooks_enabled": True,

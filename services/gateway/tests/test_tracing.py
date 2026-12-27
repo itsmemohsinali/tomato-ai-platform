@@ -9,6 +9,7 @@ from structlog.testing import capture_logs
 
 from tomato_common.traces import TraceEvent
 from tomato_gateway.background import BackgroundTasks
+from tomato_gateway.settings import GatewaySettings
 from tomato_gateway.tracing import TraceEmitter
 
 EVENT = TraceEvent(
@@ -44,6 +45,25 @@ async def test_event_is_dropped_and_logged_when_redis_fails_or_is_slow(redis: ob
 
     assert [log["event"] for log in logs] == ["trace_event_dropped"]
     assert logs[0]["trace_id"] == "t-1"
+
+
+async def test_a_burst_that_delays_redis_does_not_lose_the_event() -> None:
+    class DelayedRedis:
+        written = 0
+
+        async def xadd(self, *_: object, **__: object) -> None:
+            await asyncio.sleep(0.2)
+            self.written += 1
+
+    redis = DelayedRedis()
+    background = BackgroundTasks(limit=10)
+    timeout_s = GatewaySettings.model_fields["trace_emit_timeout_s"].default
+    emitter = TraceEmitter(redis, background, max_len=100, timeout_s=timeout_s)  # type: ignore[arg-type]
+
+    emitter.emit(EVENT)
+    await background.drain(timeout_s=1)
+
+    assert redis.written == 1
 
 
 def test_event_round_trips_through_its_encoding() -> None:

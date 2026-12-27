@@ -30,9 +30,6 @@ pytestmark = pytest.mark.integration
 OPENAI_URL = "https://openai.test/v1/chat/completions"
 USAGE = {"prompt_tokens": 9, "completion_tokens": 4, "total_tokens": 13}
 StartGateway = Callable[..., AbstractAsyncContextManager[httpx.AsyncClient]]
-# The local stand-in Redis is slow to accept connections; the production trace timeout would
-# drop traces these tests read.
-SLOW_REDIS = {"trace_emit_timeout_s": 2.0}
 
 VARIABLES_SCHEMA = {
     "type": "object",
@@ -129,7 +126,7 @@ async def test_prompt_is_rendered_in_front_of_the_callers_messages(
 ) -> None:
     provider = _mock_openai()
 
-    async with start_gateway(_team(), **SLOW_REDIS) as http:
+    async with start_gateway(_team()) as http:
         response = await http.post(
             "/v1/chat/completions",
             json=_body(GOOD, [{"role": "user", "content": "Please hurry."}]),
@@ -172,7 +169,7 @@ async def test_versions_and_labels_resolve(
 ) -> None:
     provider = _mock_openai()
 
-    async with start_gateway(_team(), **SLOW_REDIS) as http:
+    async with start_gateway(_team()) as http:
         response = await http.post(
             "/v1/chat/completions",
             json=_body(GOOD),
@@ -192,7 +189,7 @@ async def test_callers_temperature_wins_over_the_prompts(
 ) -> None:
     provider = _mock_openai()
 
-    async with start_gateway(_team(), **SLOW_REDIS) as http:
+    async with start_gateway(_team()) as http:
         await http.post(
             "/v1/chat/completions",
             json={**_body(GOOD), "temperature": 1.1},
@@ -217,7 +214,7 @@ async def test_unknown_prompts_are_refused_before_any_provider(
 ) -> None:
     provider = _mock_openai()
 
-    async with start_gateway(_team(), **SLOW_REDIS) as http:
+    async with start_gateway(_team()) as http:
         response = await http.post(
             "/v1/chat/completions",
             json=_body(GOOD),
@@ -247,7 +244,7 @@ async def test_bad_variables_are_refused_before_any_provider(
 ) -> None:
     provider = _mock_openai()
 
-    async with start_gateway(_team(), **SLOW_REDIS) as http:
+    async with start_gateway(_team()) as http:
         response = await http.post(
             "/v1/chat/completions",
             json=_body(variables),
@@ -268,7 +265,7 @@ async def test_placeholders_inside_values_stay_literal(
 ) -> None:
     provider = _mock_openai()
 
-    async with start_gateway(_team(), **SLOW_REDIS) as http:
+    async with start_gateway(_team()) as http:
         await http.post(
             "/v1/chat/completions",
             json=_body({"brand": "{{order_id}}", "order_id": 7}),
@@ -285,7 +282,7 @@ async def test_personal_data_in_variables_is_redacted(
     provider = _mock_openai()
     team = _team(guardrails=GuardrailPolicy(pii=PiiMode.REDACT))
 
-    async with start_gateway(team, **SLOW_REDIS) as http:
+    async with start_gateway(team) as http:
         response = await http.post(
             "/v1/chat/completions",
             json=_body({"brand": "asha@example.com", "order_id": 1}),
@@ -302,7 +299,7 @@ async def test_variables_without_a_prompt_and_empty_messages_are_refused(
 ) -> None:
     provider = _mock_openai()
 
-    async with start_gateway(_team(), **SLOW_REDIS) as http:
+    async with start_gateway(_team()) as http:
         orphan = await http.post(
             "/v1/chat/completions",
             json=_body(GOOD, [{"role": "user", "content": "Hi"}]),
@@ -322,7 +319,7 @@ async def test_promotion_is_served_from_the_next_request_without_a_restart(
     provider = _mock_openai()
     headers = _headers(issue_key, **{"X-Tomato-Prompt": "support"})
 
-    async with start_gateway(_team(production=1), **SLOW_REDIS) as http:
+    async with start_gateway(_team(production=1)) as http:
         before = await http.post("/v1/chat/completions", json=_body(GOOD), headers=headers)
         # What the gateway does when the control plane's update arrives over pub/sub.
         store = http._transport.app.state.gateway.config_store  # type: ignore[attr-defined]
@@ -346,7 +343,7 @@ async def test_session_id_is_traced_and_checked(
     _mock_openai()
     chat = _body(messages=[{"role": "user", "content": "Hi"}])
 
-    async with start_gateway(_team(), **SLOW_REDIS) as http:
+    async with start_gateway(_team()) as http:
         good = await http.post(
             "/v1/chat/completions",
             json=chat,
@@ -392,7 +389,7 @@ async def test_versions_answer_format_is_applied_and_checked_unless_the_caller_s
     team = _team().model_copy(update={"prompts": {"support": prompt}})
     headers = _headers(issue_key, **{"X-Tomato-Prompt": "support@v3"})
 
-    async with start_gateway(team, **SLOW_REDIS) as http:
+    async with start_gateway(team) as http:
         from_version = await http.post("/v1/chat/completions", json=_body(GOOD), headers=headers)
         own = await http.post(
             "/v1/chat/completions",

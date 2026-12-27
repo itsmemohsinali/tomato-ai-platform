@@ -150,7 +150,6 @@ def cached_gateway(start_gateway: StartGateway, redis_url: str) -> StartGateway:
             "redis_cache_url": redis_url,
             # The local stand-in Redis is slower than the production timeouts allow.
             "redis_cache_timeout_s": 2.0,
-            "trace_emit_timeout_s": 2.0,
             "retry_backoff_base_s": 0.001,
             "retry_backoff_cap_s": 0.002,
             **overrides,

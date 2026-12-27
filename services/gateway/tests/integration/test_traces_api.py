@@ -40,12 +40,9 @@ ANTHROPIC_MESSAGE = {
     "content": [{"type": "text", "text": "From Anthropic."}],
     "usage": {"input_tokens": 8, "output_tokens": 2},
 }
-# The production write timeout (50 ms) is too tight for the local stand-in Redis; these tests
-# check what the event says, so they give the write more time.
 SETTINGS = {
     "retry_backoff_base_s": 0.001,
     "retry_backoff_cap_s": 0.002,
-    "trace_emit_timeout_s": 2.0,
     "test_hooks_enabled": True,
 }
 StartGateway = Callable[..., AbstractAsyncContextManager[httpx.AsyncClient]]

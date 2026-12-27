@@ -56,7 +56,9 @@ class GatewaySettings(BaseSettings):
 
     # The trace stream keeps about this many events while no worker reads it.
     trace_stream_max_len: int = Field(default=1_000_000, gt=0)
-    trace_emit_timeout_s: float = Field(default=0.05, gt=0)
+    # Runs after the answer, so patience costs the caller nothing; a short burst of traffic on
+    # one process already delays a write by more than 50 ms.
+    trace_emit_timeout_s: float = Field(default=2.0, gt=0)
     # Shadow events are larger and only sampled; the cap bounds Redis memory if no worker runs.
     shadow_stream_max_len: int = Field(default=100_000, gt=0)
 

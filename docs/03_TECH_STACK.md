@@ -17,7 +17,7 @@ Versions: use the **latest stable release at project start**, pinned in lockfile
 | Control-plane DB | **PostgreSQL** | 17 |
 | ORM / migrations | **SQLAlchemy 2.0 (async)** + **asyncpg** + **Alembic** | |
 | Limits, budgets, breakers, queues, config projection | **Redis** (`redis-state`) | 8.x (needs `HEXPIRE`, ≥ 7.4) |
-| Exact + semantic cache, vector index | **Redis** (`redis-cache`) with Redis Query Engine (HNSW) | 8.x (query engine built in) |
+| Exact + semantic cache | **Redis** (`redis-cache`) ; vectors from Text Embeddings Inference (`multilingual-e5-small`) | 8.x |
 | Trace store / analytics | **ClickHouse** | 24.x+ |
 | Embeddings | **Text Embeddings Inference (TEI)** + `intfloat/multilingual-e5-small` | own container |
 | Queue | **Redis Streams** with consumer groups | same `redis-state` |
@@ -55,7 +55,7 @@ This table answers "where should this logic live?" before any code is written.
 | Expiring reservations | Redis `HEXPIRE` | self-healing on crash, zero code | Python sweeper loop / cron |
 | Circuit breaker state | Redis (keys with TTL + Lua) | shared across replicas; TTL = cooldown | per-process breaker objects, timers |
 | Cache entries + TTL | `redis-cache` with key expiry | native TTL + LRU eviction | Python cleanup jobs |
-| Vector similarity search (cache) | Redis Query Engine (HNSW, KNN + tag filter) | indexed ANN search with team pre-filter | Python looping over vectors |
+| Finding a reworded question (cache) | Redis key over the question's telling words, then one comparison with its vector | at most one candidate, so there is nothing to search ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)) | Python looping over vectors |
 | Token revocation | Redis key with TTL | instant, self-expiring | DB lookup on every request |
 | Queues (traces, evals, shadow) | Redis Streams + consumer groups | durable, at-least-once, blocking reads, claims | Python `asyncio.Queue` / in-memory buffers / sleep-polling |
 | Config change fan-out | Redis pub/sub | push invalidation to all replicas | gateways polling Postgres |
@@ -101,7 +101,7 @@ This table answers "where should this logic live?" before any code is written.
 |---|---|---|
 | `maxmemory-policy` | `noeviction` | `allkeys-lru` |
 | Persistence | AOF `everysec` | off |
-| Contents | limits, budgets, reservations, breakers, revocations, config projection, streams, pub/sub | exact cache, semantic cache hashes + `idx:sc` vector index |
+| Contents | limits, budgets, reservations, breakers, revocations, config projection, streams, pub/sub | exact and semantic cache entries |
 | Failure impact | degraded limits/budgets (see architecture §9) | cache misses only |
 
 - Client: `redis-py` asyncio with `hiredis` parser, connection pool per process.

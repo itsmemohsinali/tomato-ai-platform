@@ -1,6 +1,6 @@
 # ADR-0003: Semantic-cache vectors in Redis 8, not pgvector or Qdrant
 
-**Status:** accepted · 2026-12-21
+**Status:** accepted · 2026-12-21 · the HNSW index was dropped by [ADR-0006](0006-telling-words-gate-the-meaning-match.md); the vectors still live in `redis-cache`
 
 ## Context
 

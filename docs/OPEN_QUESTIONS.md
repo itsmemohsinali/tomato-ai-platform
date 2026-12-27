@@ -11,14 +11,14 @@ Items 8–12 list everything in [FINAL_DAY_PLAN.md](FINAL_DAY_PLAN.md) that cann
 | 1 | Gemini is listed but has no key | Open, **before submission** | Chaos test on two providers |
 | 2 | Postman contract collection | Open, build at the end if needed | Nothing |
 | 3 | Public-key endpoint (JWKS) | Open | Nothing |
-| 4 | Meaning match (semantic layer of the M4 cache) | Split decided: M4b, **before submission** | Full M4 |
-| 5 | How to test the meaning match on this machine | Open, needed before M4b | Item 4 |
+| 4 | Meaning match (semantic layer of the M4 cache) | **Closed (2026-12-27):** built, see [M4_PLAN.md](M4_PLAN.md) §8 | Nothing |
+| 5 | How to test the meaning match on this machine | **Closed (2026-12-27):** real model in a throwaway environment; no vector search needed ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)) | Nothing |
 | 6 | Compose end-to-end suites have never run | Open, **before submission** | Final proof |
-| 7 | Blocked topics by meaning (M5b) | Split decided: M5b built with M4b, **before submission** | Paraphrased blocked topics |
+| 7 | Blocked topics by meaning (M5b) | Open; the embedding server it needs is in compose now | Paraphrased blocked topics |
 | 8 | Real LLM provider keys | Open, **before submission** | Real eval report (M6), real agent behaviour (M8), shadow quality (G3), judge scorer, real fallback |
 | 9 | A real Redis 8 (pub/sub between processes, real latency) | Open, **before submission** | "Promote within 1 s" live proof (M6), live config push, load-test numbers (G2) |
 | 10 | A ClickHouse server for the live demo | Open, **before the presentation** | Dashboard, traces and sessions shown live by a deployed stack (M7, G1) |
-| 11 | The TEI embedding server | Open, **before submission** | M4b, M5b, embedding-similarity scorer (M6), shadow similarity (G3) |
+| 11 | The TEI embedding server | In compose for the cache since 2026-12-27; its first run on the Docker host is open, **before submission** | M5b, embedding-similarity scorer (M6), shadow similarity (G3) |
 | 12 | Where the stack is deployed and demoed | Open, **before the presentation** | Live URL, compose e2e (item 6), real load numbers, TLS, security scans |
 
 ---
@@ -52,45 +52,13 @@ The M4 cache has two layers ([M4_PLAN.md](M4_PLAN.md)):
 | Layer | What it catches | Needs |
 |---|---|---|
 | Exact match | The same question, word for word, in the same conversation | Redis GET/SET only |
-| Meaning match | The same question in other words ("refund my order" / "I want my money back for my order") | Redis 8 vector search + the TEI embedding server |
+| Meaning match | The same question slightly reworded ("How do I cancel my order?" / "Hi, how can I cancel my order please?") | Redis GET/SET and the TEI embedding server |
 
-**Can M4 ship with the exact layer only, and add meaning match later?** Yes.
-- The plan already runs the exact layer first and calls the meaning layer only on an exact miss (D10). The meaning layer plugs into that one spot later, with no rework of the exact layer.
-- Without it, these still work:
-  - Per-team isolation.
-  - TTL.
-  - Free hits.
-  - Trace fields.
-  - The hit-rate metric (with `layer="exact"` only).
-  - The safety rules: eligibility, context hash and bypass.
-- These wait for the meaning layer:
-  - `embeddings.py` and the vector half of `cache.py`.
-  - The `idx:sc` index.
-  - The TEI service in compose.
-  - The similarity threshold setting (added with M4b, so M4a has no unused setting).
-  - The entity fingerprint (D6), used only as the vector-search filter.
-  - The threshold calibration.
-
-**What it costs:**
-- The brief says "embedding-based". M4 is **not complete** until the meaning layer is in.
-- The hit rate is lower: only word-for-word repeats hit.
-
-**Decided (2026-12-24):** split M4. M4a builds the exact layer now; M4b adds the meaning layer before submission. **M4a is built** (see [M4_PLAN.md](M4_PLAN.md) §7). See [M4_PLAN.md](M4_PLAN.md).
-
-**Still open:** when M4b is built, which depends on item 5.
+**Closed (2026-12-27).** Both layers are built. The meaning layer needs no vector search: measurements with the real model showed that similarity alone is unsafe, so the lookup goes by the question's telling words and the embedding confirms it ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)).
 
 ## 5. How to test the meaning match on this machine
 
-There is no Docker or WSL here, and the local stand-in Redis has no vector search (`FT.CREATE` is an unknown command).
-
-**Options** (the code and tests are the same in every case):
-- (a) Install Docker Desktop (needs admin). Testcontainers then runs everything here.
-- (b) Find a small portable Redis 8 build with vector search. Test with it, then delete it completely, as was done with ClickHouse.
-- (c) Run the vector tests only in CI, and test everything else here.
-
-The real embedding model is needed only for the threshold calibration. It can run through compose, or as a small ONNX copy of `multilingual-e5-small` (about 120 MB) in a throwaway environment that is deleted after use.
-
-Source: [M4_PLAN.md §6](M4_PLAN.md).
+**Closed (2026-12-27).** The full ONNX model (470 MB, the file the server's container loads) ran in a throwaway environment that was deleted afterwards. Without vector search, the stand-in Redis covers every other part. The `embeddings` container itself is checked on the Docker host.
 
 ## 6. Compose end-to-end suites have never run
 
@@ -184,7 +152,6 @@ The M5 blocked-topics policy has two layers ([M5_PLAN.md](M5_PLAN.md)):
 **Why it is open:** the embedding model (`multilingual-e5-small`, served by TEI) runs in a container, and there is no Docker here.
 
 **What waits on it:**
-- M4b, the cache's meaning match (item 4).
 - M5b, blocked topics by meaning (item 7).
 - The `embedding_similarity` eval scorer (M6).
 - Embedding similarity in the shadow report (G3; text overlap is used until then).

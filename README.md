@@ -11,7 +11,7 @@ Routing and fallbacks, budgets, caching, guardrails, a prompt registry, evals an
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-control%20plane-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-limits%20%C2%B7%20cache%20%C2%B7%20streams-DC382D?logo=redis&logoColor=white)
 ![ClickHouse](https://img.shields.io/badge/ClickHouse-traces-FFCC01?logo=clickhouse&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-796%20passing-2EA44F)
+![Tests](https://img.shields.io/badge/tests-1039%20passing-2EA44F)
 
 </div>
 
@@ -61,7 +61,7 @@ Per-route `cheapest` / `fastest` / `best_quality` policies, retries with backoff
 ₹ and token budgets reserved **before** each call and settled after it, so concurrent requests can't overspend. Clear 429s that say why and when to retry.
 
 ### 🧠 Response cache
-Repeated questions are answered instantly and for free, strictly per team, with a TTL and a hit-rate metric.
+Repeated questions, also when slightly reworded, are answered instantly and for free: strictly per team, with a similarity threshold, a TTL and a hit-rate metric.
 
 </td>
 <td width="50%" valign="top">
@@ -96,7 +96,7 @@ Plus an **Admin UI**, a **load test** for gateway overhead and **shadow traffic*
 | M1 | Gateway: streaming, tool calls, 2+ providers, per-team keys | ✅ Built and tested |
 | M2 | Routing policies, fallback, retries, backoff, circuit breaker, chaos header | ✅ Built and tested |
 | M3 | ₹ and token budgets, per-key RPM, clear 429s, provider token counts | ✅ Built and tested |
-| M4 | Semantic cache | 🟡 Exact-repeat layer built (per team, TTL, hit rate). The embedding layer needs the embedding server and Redis vector search |
+| M4 | Semantic cache | ✅ Exact and embedding-based match, per team, with threshold, TTL and hit rate per route. Look-alike questions ("order 4521" / "order 4512") are never mixed up: [how](docs/adr/0006-telling-words-gate-the-meaning-match.md) |
 | M5 | PII redaction, blocked topics, JSON-schema validation with one repair | ✅ Built and tested |
 | M6 | Prompt registry, eval datasets, v1 vs v2 × 2 models, promote without deploy | ✅ Built and tested |
 | M7 | Trace per request, dashboard with p50/p95, error rate, spend by team | ✅ Built and tested |
@@ -168,7 +168,7 @@ With `TOMATO_TEST_HOOKS_ENABLED=true`, the graders' hooks are on: `POST /api/eva
 
 ## Proof that it works
 
-- **796 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
+- **1039 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
 - **84 of 84 live checks** with every service running: the graders' contract on two gateway replicas, prompts and promote, an eval run, the agent through a provider outage, the dashboard, every Admin UI screen, shadow traffic and a load run.
 - **No phone number, email, Aadhaar or PAN** found in any service log during that run.
 - `ruff` and `mypy --strict` are clean, and the Admin UI passes lint, typecheck and build.
@@ -237,7 +237,8 @@ docs/                    problem statement, architecture, plans, guide, decision
 
 ## Known limitations
 
-- The cache's embedding layer (M4) and blocked topics by meaning are not built yet. Both need the embedding server and Redis vector search.
+- The cache prefers a miss to a wrong answer: a question reworded with other key words ("delete" for "remove") asks the provider again.
+- Blocked topics by meaning are not built yet; topics are matched as words and phrases.
 - On one local Windows process the load target is met at 1 stream but not at 50; the rerun on Linux with real Redis and more replicas is pending.
 - Admin users and roles are simplified to one admin login (username and password) that unlocks one admin token. The outbox relay, Grafana dashboards, A/B routing and the MCP server are not built.
 

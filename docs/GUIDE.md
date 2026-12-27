@@ -4,7 +4,7 @@ The complete reference: setup, every feature with its commands and API calls, re
 
 An internal AI platform for Tomato's product teams: one OpenAI-compatible LLM gateway in front of several providers, with routing and fallbacks, budgets, caching, guardrails, a prompt registry, evals and tracing.
 
-> **Status:** every required part is built and tested, except the meaning-based half of the cache and of blocked topics (M4b, M5b), which need the embedding server and a Redis with vector search ([open questions 4–5](OPEN_QUESTIONS.md)). Built: M1, M2, M3, M4a, M5a, M6, M7, M8 and the good-to-haves G1 (Admin UI), G2 (load test) and G3 (shadow traffic). Everything here runs on **mock providers**: numbers that need real models, real Redis 8 or a deployed stack are marked, and the steps to get them are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) items 8–12.
+> **Status:** every required part is built and tested, except the meaning-based half of blocked topics (M5b, [open question 7](OPEN_QUESTIONS.md)). Built: M1, M2, M3, M4, M5a, M6, M7, M8 and the good-to-haves G1 (Admin UI), G2 (load test) and G3 (shadow traffic). Everything here runs on **mock providers**: numbers that need real models, real Redis 8 or a deployed stack are marked, and the steps to get them are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) items 8–12.
 
 ## What is built
 
@@ -13,8 +13,8 @@ An internal AI platform for Tomato's product teams: one OpenAI-compatible LLM ga
 | M1 Gateway (OpenAI API, streaming, tools, per-team keys) | ✅ | [Calling the gateway](#calling-the-gateway) |
 | M2 Routing and resilience (policies, fallback, retries, circuit breaker, chaos header) | ✅ | [Routes and resilience](#routes-and-resilience) |
 | M3 Budgets and rate limits | ✅ | [Budgets and rate limits](#budgets-and-rate-limits) |
-| M4 Semantic cache | 🟡 exact layer (M4a) built; meaning layer (M4b) waits on TEI + Redis 8 | [Response cache](#response-cache) |
-| M5 Guardrails | 🟡 PII, keyword topics, JSON repair built (M5a); topics by meaning (M5b) with M4b | [Guardrails](#guardrails) |
+| M4 Semantic cache | ✅ exact and meaning match | [Response cache](#response-cache) |
+| M5 Guardrails | 🟡 PII, keyword topics, JSON repair built (M5a); topics by meaning (M5b) not built | [Guardrails](#guardrails) |
 | M6 Prompt registry and evals | ✅ | [Prompts](#prompts), [Evals](#evals) |
 | M7 Observability (async traces, dashboard) | ✅ (Grafana cut for time) | [Traces](#traces), [Dashboard](#dashboard-and-trace-views) |
 | M8 Refund agent | ✅ | [Refund agent](#refund-agent-reference-app) |
@@ -175,19 +175,34 @@ Concurrent requests cannot overspend: each one reserves its estimated cost in Re
 
 ### Response cache
 
-A team that asks exactly the same question again, in the same conversation and on the same route, gets the earlier answer at once and pays nothing for it. The answer to a question asked in other words is not reused yet (that is M4b). `X-Tomato-Cache` on every answer says what happened: `exact` (served from the cache), `miss` (asked a provider, and kept the answer if it was good), or `bypass` (not allowed to use the cache).
+A team that asks the same question again, in the same conversation and on the same route, gets the earlier answer at once and pays nothing for it. `X-Tomato-Cache` on every answer says what happened:
+
+| Value | Meaning |
+|---|---|
+| `exact` | The same question word for word, served from the cache |
+| `semantic` | The same question in slightly different words, served from the cache |
+| `miss` | A provider answered, and the answer was kept if it was good |
+| `bypass` | This request may not use the cache |
+
+**How a reworded question is matched.** "How do I cancel my order?" also answers "Hi, how can I cancel my order please?". Two checks must both pass:
+
+1. The words that carry the question are the same, in the same order. Numbers, names, negations and any word not on a short list of fillers count, so "order 4521" never gets the answer for "order 4512", nor "Delhi to Mumbai" the one for "Mumbai to Delhi".
+2. The embedding model finds the two wordings at least as alike as the route's `threshold` (default 0.92, allowed 0.80 to 1).
+
+Similarity alone is not safe: the model scores "before Diwali" and "after Diwali" 0.99 alike. The measurements are in [ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md). The price is that other key words ("delete" for "remove") ask the provider again.
 
 - **Per team:** an answer is only ever served back to the team that paid for it. Another system prompt, earlier turn, route, model, number or sampling setting is another entry.
 - **Never cached:** requests with tools, images, `response_format`/logprobs, a `temperature` above 0.3, `X-Tomato-Cache-Control: no-cache` or the chaos header. Answers that were cut short (`length`), failed, interrupted or empty are never kept.
 - **Limits still apply:** a cached answer counts against the key's requests per minute, and a team whose budget is used up gets no answers, cached or not. A hit costs ₹0; its trace records what it saved (`saved_micro_inr`).
-- **Per route:** answers expire after the route's TTL (default 1 hour, allowed 1 minute to 1 week); a route can turn the cache off or allow high temperatures.
+- **Per route:** answers expire after the route's TTL (default 1 hour, allowed 1 minute to 1 week); a route can turn the cache off, keep only word-for-word matches (`semantic: false`), change the threshold, or allow high temperatures.
 
 ```bash
 uv run tomato-control set-route <team-id> default --policy '{"cache": {"ttl_s": 600}}'
 uv run tomato-control set-route <team-id> creative --policy '{"cache": {"enabled": false}}'
+uv run tomato-control set-route <team-id> legal --policy '{"cache": {"semantic": false}}'
 ```
 
-The cache lives in its own Redis (`TOMATO_REDIS_CACHE_URL`), which evicts old entries and keeps nothing on disk. Without that setting the cache is off. If the cache Redis is slow or down, requests are answered normally. Hit rate per team comes from the gateways' internal Prometheus port (`TOMATO_METRICS_PORT`, never routed by Caddy): `sum by (team) (rate(cache_requests_total{result="hit"}[5m])) / sum by (team) (rate(cache_requests_total[5m]))`. It is also in ClickHouse, per minute: `sum(exact_hits) / sum(requests)` from `traces_minute`.
+The cache lives in its own Redis (`TOMATO_REDIS_CACHE_URL`), which evicts old entries and keeps nothing on disk. Without that setting the cache is off. If the cache Redis is slow or down, requests are answered normally. The embedding model (`multilingual-e5-small`) runs in the `embeddings` container, which only the gateways can reach (`TOMATO_TEI_URL`); without it, or when it is slow, only word-for-word repeats are matched. Its first start downloads about 490 MB. Hit rate per team comes from the gateways' internal Prometheus port (`TOMATO_METRICS_PORT`, never routed by Caddy): `sum by (team) (rate(cache_requests_total{result="hit"}[5m])) / sum by (team) (rate(cache_requests_total{layer="exact"}[5m]))` (the `semantic` layer is asked only after an exact miss, so it is left out of the total). It is also in ClickHouse, per minute: `sum(exact_hits + semantic_hits) / sum(requests)` from `traces_minute`. A trace shows how alike the two questions were (`cache_similarity`).
 
 ### Guardrails
 
@@ -405,13 +420,13 @@ Eval run from that live check (`refund-decision`, 30 cases, **mock providers**; 
 
 - **Where does the hot path end?** At the last byte sent to the client (`data: [DONE]` for a stream). Before it: key check, in-memory config, prompt rendering, PII redaction, topic check, one Redis round trip (revocation, RPM, budget reservation, breaker states, cache lookup) and the provider call. After it, in the background with timeouts: budget settlement, breaker and latency updates, cache write, the trace event and the shadow copy. Postgres and ClickHouse are only touched by other processes.
 - **How does the circuit breaker open and close?** Shared in Redis per provider, so every replica sees the same state. It opens at 50% failures over at least 10 calls in 30 s, or 5 failures in a row. "Open" is a key with a TTL, so it turns half-open when the key expires, with no timer. In half-open one request at a time wins a probe slot; 3 successes close it, one failure opens it again with double the cooldown (up to 5 minutes). 429s pause the provider for its `Retry-After` instead; client errors and chaos-injected failures never count.
-- **How do you stop the cache from serving a wrong answer?** Today only exact repeats are served: the key covers the team, route, model and routing settings and the whole conversation, so another team, prompt version, earlier turn or number is another entry. Tool calls, images, JSON formats, high temperatures, cut-off, failed or empty answers are never cached, and any request can opt out. The meaning layer (M4b) adds a 0.95 similarity threshold tuned with evals and a guard that refuses a hit whose numbers or IDs differ.
+- **How do you stop the cache from serving a wrong answer?** The key covers the team, route, models, settings and all earlier turns, so another team, prompt version or conversation is another entry. A reworded question matches only if its telling words are the same and in the same order, and the embedding model also finds the two wordings alike (0.92 by default). We measured why: similarity alone gives "Monday to Friday" and "Friday to Monday" 0.9996. With both checks, none of 133 look-alike pairs is served. Tool calls, images, JSON formats, high temperatures, cut-off, failed or empty answers are never cached, entries expire, and any request or route can opt out.
 - **What breaks first at 10x?** The providers' rate limits on our shared accounts, then the single Redis-state node. The fixes: several keys per provider and more providers per tier, then Redis Cluster sharded by team (keys are already hash-tagged by team) with budget leasing for very busy teams. Gateways are stateless, so they scale by replicas; Postgres is off the hot path. Locally, one Windows gateway process saturates at about 50 requests a second (see the load test).
 
 ## Known limitations
 
 - **Mock providers only.** No real provider key has been used. Eval accuracy, agent behaviour and shadow agreement on mocks prove the plumbing, not quality ([open question 8](OPEN_QUESTIONS.md)).
-- **Meaning match not built:** the cache's semantic layer (M4b) and blocked topics by meaning (M5b) need the embedding server and Redis 8 vector search (questions 4, 5, 7, 11).
+- **Blocked topics by meaning (M5b)** are not built: a topic asked in other words is not caught (question 7). The embedding server they need now runs for the cache.
 - **Config push between running gateways** needs real Redis pub/sub. Locally a promote reaches a gateway that has not cached the team at once; an already-warm gateway gets it after a restart or `project-all` (question 9).
 - **Load target:** p95 overhead is 15 ms at 1 stream, 97 ms at 10 and 769 ms at 50 streams on one local Windows process. The rerun on Linux with real Redis and more replicas is question 9.
 - **Not deployed yet:** no live URL, the compose end-to-end suites have not run, and the security scans are not done (questions 6 and 12).

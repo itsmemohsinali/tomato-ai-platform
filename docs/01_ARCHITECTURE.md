@@ -7,7 +7,7 @@ This document is the technical design of the Tomato AI Platform. It explains **w
 ## 1. Design goals
 
 1. **The hot path is short and touches only Redis and the LLM provider.** No Postgres, no ClickHouse, no Python background work in the request path.
-2. **Every component does the job it is best at.** Redis does counters, limits, expiry, queues and vector KNN; Postgres is the source of truth; ClickHouse does analytics; Python does request orchestration; a dedicated embedding server does embeddings.
+2. **Every component does the job it is best at.** Redis does counters, limits, expiry, queues and cached answers; Postgres is the source of truth; ClickHouse does analytics; Python does request orchestration; a dedicated embedding server does embeddings.
 3. **Fail safe, degrade gracefully.** A side system failing (trace store, embedding server, cache) must never fail a user request.
 4. **Stateless, horizontally scalable services.** Any gateway replica can serve any request.
 5. **Multi-tenant from day one.** Organization → team → key, with isolation enforced on the server.
@@ -128,8 +128,8 @@ flowchart LR
 | 4 | Read team config from in-process config cache (pushed from Redis) | Gateway | ~0 |
 | 5 | Resolve prompt template if the request references a registry prompt | Gateway | < 0.5 ms |
 | 6 | Input guardrails: one-pass PII redaction, blocked-topic keyword check (before the cache key and admission; a refusal costs nothing) | Gateway | < 1 ms |
-| 7 | **One Redis round trip** (pipelined, parallel to both Redis instances): revocation check + RPM (GCRA) + budget reservation (Lua) + breaker states + exact-cache lookup | Redis | 1–2 ms |
-| 8 | *(only if semantic cache or topic policy needs it)* embed last user turn, KNN search in team's cache, topic similarity | TEI + Redis | 5–15 ms |
+| 7 | **One Redis round trip** (pipelined, parallel to both Redis instances): revocation check + RPM (GCRA) + budget reservation (Lua) + breaker states + cache lookup (exact entry and meaning candidate in one `MGET`) | Redis | 1–2 ms |
+| 8 | *(only on an exact miss with a meaning candidate)* embed the last user message and compare it with the candidate's vector | TEI | 5–30 ms |
 | 9 | Pick candidate list from policy, minus open breakers, minus chaos-failed providers | Gateway | ~0 |
 | 10 | Call provider; on retryable failure retry/backoff/fallback; stream chunks to client as they arrive | Gateway ↔ provider | provider time |
 | 11 | Response sent to the client. **Hot path ends here.** | | |
@@ -159,10 +159,11 @@ sequenceDiagram
     par one round trip
         G->>R: Lua preflight (revoked? RPM, budget reserve)
         G->>R: MGET breaker states
-        G->>R: GET exact cache key
+        G->>R: MGET exact entry + meaning candidate
     end
-    G->>E: embed last user message
-    G->>R: FT.SEARCH KNN (team + context filter)
+    opt a candidate exists
+        G->>E: embed last user message, compare
+    end
     Note over G: cache miss - route by policy
     G->>P1: stream request
     P1-->>G: 503
@@ -409,7 +410,7 @@ Amounts are shown exactly, with at least two decimals (`₹0.002`), never rounde
 #### Two layers
 
 1. **Exact cache** (Redis-cache, `GET`): key `cache:x:{team}:<sha256>` over the canonical request: route, the route's routing fields (strategy, candidates, strict_model), requested model, the whole conversation **after PII redaction** and every field sent to the provider, serialized with sorted keys. No fingerprint of the raw personal values goes into the key: the provider only sees placeholders, so two requests that differ only in a phone number get the same answer and may share it, and phone numbers stay out of Redis key names (M5 D7, revising M4 D19). `stream` is left out, so streamed and non-streamed calls share an entry. O(1). Catches retries and identical calls.
-2. **Semantic cache** (Redis 8 Query Engine, HNSW vector index): only on exact miss and only for eligible requests.
+2. **Semantic cache**: key `cache:m:{team}:<sha256>` over the same canonical request, with the last user message replaced by its *telling words* (`question_words.py`). The entry holds the answer and the vector of the question it answered. Both keys are read in one `MGET`; on an exact miss with a candidate, the new question is embedded and compared. No vector index: the key leaves at most one candidate (ADR-0006).
 
 #### Eligibility — what is never cached
 
@@ -430,17 +431,17 @@ The exact `GET` runs alongside the admission pipeline (step 7), so a miss adds n
 
 This is the walkthrough question; the answer is layered:
 
-1. **Hard isolation by team:** every entry carries `team` as a TAG field and every KNN query is pre-filtered `@team:{<id>}`. Keys are also prefixed `sc:{team}:`. Cross-team hits are impossible by construction, and a test proves it.
-2. **Context hash filter:** we embed only the **last user message**, but the entry also stores `ctx = hash(system prompt, prompt version, model/route, earlier turns, response_format)`. The KNN query is pre-filtered `@ctx:{<hash>}` — "same question in a different conversation or under a different prompt version" is never a hit. Promoting a prompt version therefore invalidates the cache naturally.
-3. **High, configurable threshold:** default cosine similarity ≥ 0.95 per route (tunable from evals). Below it → miss.
-4. **Entity guard:** after a vector hit, extract "hard tokens" (numbers, order IDs, amounts, dates, emails, PII placeholders) from both questions; if the sets differ → miss. Stops "refund order 4521" from being answered with the cached reply for "refund order 4512" (similarity ~0.99, completely different answer).
+1. **Hard isolation by team:** every key starts with the team's id. There is no search across entries, so a cross-team hit is impossible by construction, and a test proves it.
+2. **Same context:** the key covers the system prompt, rendered prompt version, earlier turns, route, routing settings, model and sampling settings. Promoting a prompt version therefore invalidates the cache naturally.
+3. **Same telling words, in the same order.** Only listed filler ("the", "please", "how do I" / "how can I") may differ. Numbers, IDs, placeholders, negations, names and unknown words must be the same. This is what stops "refund order 4521" / "4512", "before" / "after" and "Delhi to Mumbai" / "Mumbai to Delhi", which the model scores up to 0.9996.
+4. **Similarity threshold:** the full wordings must also be at least 0.92 alike (per route, 0.80 to 1), which judges the filler that was left out.
 5. **TTL:** per route, default 1 h; Redis expiry, no cleanup job.
 6. **Only good answers enter the cache** (eligibility rules above).
 7. **Escape hatch:** `X-Tomato-Cache-Control: no-cache` and a per-route kill switch from the admin UI.
 
 #### Hit-rate metric
 
-Prometheus counter `cache_requests_total{team,layer,result}` (`result` = `hit`, `miss`, `bypass`, `error`) on the gateway's internal port, plus `cache_writes_total{result}`; the trace stores `cache` (`miss|exact|bypass`, and `semantic` with `cache_similarity` once the semantic layer lands) and `saved_micro_inr`; the ClickHouse rollup adds `exact_hits` and `saved_micro_inr` per minute, so the dashboard shows the hit rate per team and route, and ₹ saved. `bypass` keeps "missed" apart from "not allowed to use the cache".
+Prometheus counter `cache_requests_total{team,layer,result}` (`result` = `hit`, `miss`, `bypass`, `error`) on the gateway's internal port, plus `cache_writes_total{layer,result}` and `cache_embedding_seconds`; the `semantic` layer is counted only after an exact miss; the trace stores `cache` (`miss|exact|semantic|bypass`), `cache_similarity` for a semantic hit and `saved_micro_inr`; the ClickHouse rollup adds `exact_hits`, `semantic_hits` and `saved_micro_inr` per minute, so the dashboard shows the hit rate per team and route, and ₹ saved. `bypass` keeps "missed" apart from "not allowed to use the cache".
 
 #### Streams from cache
 
@@ -448,7 +449,7 @@ Cached responses are stored as the final completion. For `stream: true` callers 
 
 #### Embedding
 
-Self-hosted **Text Embeddings Inference (TEI)** with `intfloat/multilingual-e5-small` (384 dimensions, handles Hindi and English, ~5 ms per short text on CPU). It runs in its **own container**, so embedding never steals gateway CPU. Timeout 50 ms; on timeout or error the semantic layer is skipped (fail-open to a miss) and a metric counts it.
+Self-hosted **Text Embeddings Inference (TEI)** with `intfloat/multilingual-e5-small` (384 dimensions, handles Hindi and English; about 25 ms per question on the development laptop's CPU). It runs in its **own container**, so embedding never steals gateway CPU. A lookup waits at most 200 ms (`TOMATO_TEI_TIMEOUT_S`), and only when a likely answer exists; an answer's own vector is made in the background after the response. On timeout or error the request is a miss, logged and counted.
 
 ### 5.9 Guardrails (M5)
 
@@ -697,7 +698,7 @@ Two instances, split by **eviction policy** — the most important Redis decisio
 | Instance | Policy | Persistence | Holds |
 |---|---|---|---|
 | `redis-state` | `noeviction` | AOF everysec | rate limits, budgets, reservations, breakers, revocations, config projection, streams |
-| `redis-cache` | `allkeys-lru` | none | exact cache, semantic cache + vector index |
+| `redis-cache` | `allkeys-lru` | none | exact and semantic cache |
 
 Losing a cache entry is fine; silently evicting a budget counter is a money bug. Mixing them in one instance would force a bad compromise.
 
@@ -713,7 +714,7 @@ Losing a cache entry is fine; silently evicting a budget counter is a money bug.
 | `cooldown:{p}` | string | `Retry-After` | provider 429 cooldown |
 | `stats:ttft:{deployment}` | string (EWMA) | 1 h | fastest routing |
 | `cache:x:{t}:{hash}` | string | route TTL | exact cache (redis-cache) |
-| `sc:{t}:{id}` | hash (vector, ctx, team, response) | route TTL | semantic cache (redis-cache), index `idx:sc` |
+| `cache:m:{t}:<sha256>` | JSON (vector, answer) | route TTL | semantic cache (redis-cache) |
 | `stream:traces`, `stream:shadow`, `stream:eval` (+ `:dlq`) | stream, consumer group per worker type (`trace-writers`) | `MAXLEN ~` (1M traces, 100k dead letters) | queues |
 | `login:{ip}` | string | 15 min | admin login throttling |
 
@@ -751,7 +752,7 @@ Current target: 40 teams, design load ~200 req/s peak, 50+ concurrent streams pe
 |---|---|---|---|
 | 1 | **Provider rate limits (TPM/RPM on our accounts)** | All 40 teams now share our provider accounts; 10x traffic hits provider quotas before our own code | Multiple provider keys/accounts per provider with key pooling, per-provider concurrency caps, more providers in each tier, cache hit rate up, budget-aware shedding of low-priority routes |
 | 2 | **Single Redis-state instance** | Every request runs ~3 Redis commands + a Lua script; a single-threaded Redis tops out around 100k simple ops/s, and Lua scripts are heavier | Redis Cluster sharded by team (keys already hash-tagged `{team}`), read replicas for config; one hot team can additionally use **local budget leasing** (each replica leases a slice of budget and settles in batches) |
-| 3 | **Embedding server CPU** | Every cache-eligible request embeds text | Scale TEI replicas or move to GPU; skip embedding for non-eligible requests (already); cache embeddings of hot prompts |
+| 3 | **Embedding server CPU** | Every stored answer embeds its question once, in the background | Scale TEI replicas or move to GPU; a backlog only costs hits, never latency |
 | 4 | **Gateway CPU on JSON/stream handling** | Python per-chunk work | Stateless → add replicas behind Caddy/LB; profile before rewriting anything |
 | 5 | Trace ingestion | ClickHouse handles millions of rows/s in batches; the risk is the Redis stream backlog if workers stall | More trace workers (consumer group scales linearly), alert on lag, `MAXLEN` protects Redis |
 
@@ -776,10 +777,10 @@ Postgres is **not** on the list: it is off the hot path.
 
 ## 10. Walkthrough answers (short form)
 
-**Where does the hot path end?** At the flush of the last byte (`[DONE]`) to the client. Before it: JWT check, in-memory config, PII redaction, one pipelined Redis round trip, optional embedding + KNN, the provider call. After it, in the background: budget settlement, breaker/latency update, cache write and a trace `XADD`, all bounded by timeouts and allowed to fail. Persistence and analytics happen in separate worker processes.
+**Where does the hot path end?** At the flush of the last byte (`[DONE]`) to the client. Before it: JWT check, in-memory config, PII redaction, one pipelined Redis round trip, an embedding when a likely cached answer exists, the provider call. After it, in the background: budget settlement, breaker/latency update, cache write and a trace `XADD`, all bounded by timeouts and allowed to fail. Persistence and analytics happen in separate worker processes.
 
 **How does the circuit breaker open and close?** Shared state in Redis per provider. It counts outcomes in per-second buckets over 30 s; it opens at ≥ 50% failures with at least 10 calls, or 5 failures in a row. "Open" is a key with a TTL equal to the cooldown, so when it expires the breaker is half-open without any timer. In half-open, one request at a time wins a `SET NX` probe slot; 3 successes close it, and one failure re-opens it with double the cooldown (max 5 min). 429s cause a short cooldown instead of tripping it; client errors and chaos-injected failures don't count.
 
-**How do you stop the cache from serving a wrong answer?** Hard team isolation via tag filter and key prefix; a conversation/prompt-version context hash as a second filter; a 0.95 similarity threshold tuned with evals; an entity guard that rejects hits whose numbers or IDs differ; no caching of tool calls, high-temperature, truncated, error or schema-invalid outputs; TTLs; and a per-request and per-route bypass.
+**How do you stop the cache from serving a wrong answer?** The team, conversation, prompt version and settings are part of the key; the same telling words in the same order, because look-alikes score up to 0.9996 with the model; a similarity threshold on the full wording; no caching of tool calls, high-temperature, truncated, error or schema-invalid outputs; TTLs; and a per-request and per-route bypass.
 
 **What breaks first at 10x?** Provider quotas on our shared accounts, then the single Redis-state node. Both are handled by key pooling and more providers, then Redis Cluster sharded by team (keys are already hash-tagged), with budget leasing for hot teams. Postgres is off the hot path, so it doesn't break.

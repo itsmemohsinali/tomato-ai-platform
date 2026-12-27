@@ -139,7 +139,7 @@ Open the README section **Load test: gateway overhead**.
 
 ## 9:45 — Close (15 s)
 
-> "Everything you saw is tested: 796 automated tests against real Postgres, and a live check of 84 points across all services. What still needs real infrastructure is written down, with the exact steps, in the open questions."
+> "Everything you saw is tested: 1039 automated tests against real Postgres, and a live check of 84 points across all services. What still needs real infrastructure is written down, with the exact steps, in the open questions."
 
 ---
 
@@ -149,7 +149,7 @@ Open the README section **Load test: gateway overhead**.
 |---|---|---|
 | Where does the hot path end? | At the last byte (`[DONE]`); everything after runs in the background | GUIDE "Walkthrough answers", architecture §4.2 |
 | How does the circuit breaker open and close? | Redis, shared by replicas; 50% of ≥ 10 calls or 5 in a row; TTL key → half-open; 3 probes close it | architecture §5.5 |
-| How do you stop the cache serving a wrong answer? | Exact match on the whole conversation per team today; meaning match with threshold and entity guard next | architecture §5.8 |
+| How do you stop the cache serving a wrong answer? | Per team and conversation; a reworded question needs the same telling words in the same order and a similar embedding. Similarity alone scores "Monday to Friday" / "Friday to Monday" 0.9996 | architecture §5.8 |
 | What breaks first at 10x? | Provider quotas, then the single Redis-state node | architecture §8 |
 | Why not pgvector? | Vectors in the cache Redis, next to the exact cache | ADR-0003 |
 | Why are budgets in Redis? | Reserve before the call, settle after, atomically in Lua | ADR-0005 |

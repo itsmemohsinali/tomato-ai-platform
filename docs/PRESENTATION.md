@@ -60,11 +60,11 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 - The live check: a breaker opened on one replica was honoured by the other and closed again by probes.
 
 **How do you stop the cache from serving a wrong answer?**
-- Today, exact repeats only, keyed by team, route, model settings and the whole conversation.
+- Keyed by team, route, model settings and the whole conversation.
 - Another team, prompt version, earlier turn or number is another entry.
 - Never cached: tool calls, images, JSON formats, high temperature, cut-off, failed or empty answers.
 - A hit is free, but it still counts against RPM and a spent budget.
-- Next (M4b): a 0.95 similarity threshold tuned with evals, a context hash, and an entity guard that refuses hits whose numbers or IDs differ.
+- A reworded question needs the same telling words in the same order **and** a similar embedding (0.92). Measured: similarity alone scores "Monday to Friday" / "Friday to Monday" 0.9996; with both checks, 0 of 133 look-alikes are served.
 
 **What breaks first at 10x?**
 1. Provider quotas on our shared accounts: pool keys, add providers per tier, raise the cache hit rate.
@@ -76,7 +76,7 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 
 | | |
 |---|---|
-| Automated tests | **796 pass** against real Postgres, the stand-in Redis and the ClickHouse engine; 1 known failure needs real Redis pub/sub |
+| Automated tests | **1039 pass** against real Postgres, the stand-in Redis and the ClickHouse engine; 1 known failure needs real Redis pub/sub |
 | Static checks | ruff + `mypy --strict` clean; UI typecheck, lint and build clean |
 | Live check | **84/84** with every service running: grader contract on two replicas, prompts, evals, agent, dashboard, UI, shadow, load; no PII in any log |
 | Eval (mock providers) | `refund-decision` v2 100% vs v1 60%, on both models; Haiku costs about a third of gpt-4.1-mini |
@@ -104,9 +104,9 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 
 **Needs real infrastructure** ([OPEN_QUESTIONS](OPEN_QUESTIONS.md) items 8–12):
 - real provider keys;
-- Redis 8 (pub/sub, vector search, real latency);
+- Redis 8 (pub/sub, real latency);
 - a ClickHouse server;
-- the TEI embedding server (the cache and topic meaning match, M4b/M5b);
+- the embedding container on that host (tested here with the same model file);
 - a Docker host for the live URL and the end-to-end suites.
 
 > "Nothing here is hidden behind a demo: each gap has a written plan and the command to close it."
@@ -116,7 +116,7 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 1. Deploy with compose on a VM, run the end-to-end and chaos suites against the live URL.
 2. Real keys: the real eval report, agent runs, one live cross-provider fallback.
 3. Rerun the load test on Linux with real Redis; add replicas until p95 at 50 streams is under 50 ms.
-4. M4b/M5b meaning match on TEI and Redis 8 vector search.
+4. Blocked topics by meaning (M5b), on the embedding server the cache already uses.
 5. Then: Redis Cluster by team and provider key pooling, the two things that break first at 10x.
 
 ## Questions (remaining time)

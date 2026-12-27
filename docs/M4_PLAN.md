@@ -15,7 +15,7 @@ M4 is built before M5 (guardrails), although the implementation plan lists guard
 | **M4a — Exact cache** | The same question, word for word, in the same conversation, is answered from the cache. Covers per-team isolation, TTL, eligibility rules, free hits, SSE replay, trace fields and the hit-rate metric. | `redis-cache` (plain GET/SET) | Yes |
 | **M4b — Meaning match** | The same question in other words is answered from the cache. Adds the similarity threshold, embeddings, the vector index and the entity guard. | Redis 8 vector search and the TEI embedding server | No: see [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) item 5 |
 
-The exact layer runs first, and the meaning layer runs only on an exact miss (D10). M4b therefore plugs into one place in the M4a code and changes nothing M4a built. **M4 is complete only when both parts are done.** The brief says "embedding-based", so M4b must land before submission.
+The exact layer runs first, and the meaning layer runs only on an exact miss (D10). M4b therefore plugs into one place in the M4a code and changes nothing M4a built. **Both parts are built.** M4b differs from the plan below: see §8 and [ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md).
 
 ---
 
@@ -451,3 +451,48 @@ Starts after M4a is done and the test question in [OPEN_QUESTIONS.md](OPEN_QUEST
 - Nothing has been verified with real provider keys.
 - The `gemini` question ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) item 1).
 - M4b, and how to test it ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) items 4 and 5).
+
+---
+
+## 8. M4b build result
+
+**Status (2026-12-27): M4b code done.** Criteria 9 to 15 of §1 are met, except that a paraphrase must also keep the question's telling words.
+
+### What the calibration changed
+
+The threshold calibration (Step 12) was run first, with the real model. It showed that no threshold separates look-alikes from rewordings ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)), so the design changed before it was built.
+
+| Plan | Built | Why |
+|---|---|---|
+| D5, D6: context hash and entity fingerprint as search filters. | One key over the team, the context and the question's *telling words* in order (`question_words.py`). | Numbers and negations are not enough: "before" / "after" scores 0.990, swapped word order 0.9996. |
+| D7, D8: HNSW index `idx:sc`, KNN 1. | A plain key, read in the same `MGET` as the exact entry. | The key leaves at most one candidate. Nothing to index, create or rebuild. |
+| D9: 50 ms timeout on every exact miss. | The question is embedded only when a candidate exists (200 ms), and in the background when an answer is stored (2 s). | A plain miss has no extra latency. |
+| D1: threshold 0.95. | 0.92, plus an on/off switch per route (`semantic`). Migration `0010`. | With the telling words equal, the lowest true rewording scored 0.937. |
+| D13: reuse the lookup's embedding for the write. | Computed again in the background. | Needed only when a candidate exists but is not alike enough, which is rare. |
+| D17: `cache_writes_total{result}`. | Gains `layer`. | A failing embedding server shows as failed `semantic` writes. |
+
+### Measured with the real model
+
+`services/gateway/tests/data/question_pairs.json` holds the pairs. The regression tests check their telling words without the model.
+
+| Pairs (English, Hindi, Hinglish) | Served |
+|---|---|
+| Look-alikes | **0 of 133** |
+| Rewordings | 31 of 50 |
+| Of these, look-alikes kept aside until the rules were final | 0 of 30 (similarity ≥ 0.95 alone: 20 of 30) |
+| Of these, rewordings kept aside until the rules were final | 11 of 20 |
+
+### Checks run
+
+| Check | Result |
+|---|---|
+| Full test suite (local Postgres, stand-in Redis, chDB) | 1039 passed, 1 failed: the known pub/sub test. |
+| All reworded and look-alike pairs through the gateway API with the real model | 31 of 31 with the same telling words served, 0 of 133 look-alikes. |
+| Migrations on a fresh database | upgrade head, downgrade to `0009`, upgrade head; no model drift. |
+| Live run: control plane, gateway, trace worker, Admin UI, real model | exact, then `semantic` for a reworded question; another order number and "not cancel" miss; the trace shows 99% alike; the route form saves both settings. |
+| ruff, `mypy --strict`, UI format, lint, types, build | clean. |
+
+### Still open
+
+- The `embeddings` container has not run here (no Docker). The same model file was used through the same HTTP interface.
+- The compose end-to-end suite, now with a reworded question, has not been run.

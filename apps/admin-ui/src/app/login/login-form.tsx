@@ -8,7 +8,8 @@ import { send } from "@/lib/client";
 
 export function LoginForm({ expired }: { expired: boolean }) {
   const router = useRouter();
-  const [token, setToken] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -16,13 +17,13 @@ export function LoginForm({ expired }: { expired: boolean }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const outcome = await send("POST", "/bff/session", { token });
+    const outcome = await send("POST", "/bff/session", { username, password });
     setBusy(false);
     if (!outcome.ok) {
       setError(outcome.message);
       return;
     }
-    setToken("");
+    setPassword("");
     router.replace("/");
     router.refresh();
   }
@@ -32,24 +33,38 @@ export function LoginForm({ expired }: { expired: boolean }) {
       {expired && <Notice tone="warn">Your session ended. Sign in again.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       <div>
-        <label htmlFor="token" className="mb-1 block text-sm font-medium">
-          Admin token
+        <label htmlFor="username" className="mb-1 block text-sm font-medium">
+          Username
         </label>
         <input
-          id="token"
+          id="username"
+          type="text"
+          autoComplete="username"
+          required
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          className={inputClass}
+        />
+      </div>
+      <div>
+        <label htmlFor="password" className="mb-1 block text-sm font-medium">
+          Password
+        </label>
+        <input
+          id="password"
           type="password"
           autoComplete="current-password"
           required
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
           className={inputClass}
         />
-        <p className="mt-1 text-xs text-stone-500">
-          The control plane&apos;s <code>TOMATO_ADMIN_TOKEN</code>. It is kept in an httpOnly cookie
-          and never reaches page scripts.
-        </p>
       </div>
-      <button type="submit" disabled={busy || !token} className={`${buttonClass} w-full`}>
+      <button
+        type="submit"
+        disabled={busy || !username || !password}
+        className={`${buttonClass} w-full`}
+      >
         {busy ? "Checking…" : "Sign in"}
       </button>
     </form>

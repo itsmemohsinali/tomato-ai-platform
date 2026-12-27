@@ -286,6 +286,11 @@ services:
       TOMATO_AGENT_URL: http://refund-agent:8000
       # Set to true while the catalog points at the mock provider: every screen then says so.
       TOMATO_UI_MOCK_PROVIDERS: ${TOMATO_UI_MOCK_PROVIDERS:-false}
+      # Sign-in: this username and password unlock the control plane's admin token. Only the
+      # UI's server reads them; the browser never receives the token.
+      TOMATO_ADMIN_USERNAME: ${TOMATO_ADMIN_USERNAME:-}
+      TOMATO_ADMIN_PASSWORD: ${TOMATO_ADMIN_PASSWORD:-}
+      TOMATO_ADMIN_TOKEN: ${TOMATO_ADMIN_TOKEN:-}
     read_only: true
     tmpfs:
       - /tmp

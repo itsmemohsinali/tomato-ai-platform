@@ -8,7 +8,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import String, cast, delete, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,7 @@ from tomato_control.models import (
     BlockedTopic,
     Budget,
     Deployment,
+    EvalRun,
     FxRate,
     Organization,
     Prompt,
@@ -31,6 +32,8 @@ from tomato_control.models import (
 )
 
 USD_INR_PAIR = "USD_INR"
+# Audit action of a new team; it also tells who created a team that still exists.
+TEAM_CREATED = "team.create"
 
 
 def route_columns(policy: RoutePolicy) -> dict[str, Any]:
@@ -165,6 +168,33 @@ class TeamRepository:
     async def list_teams(self) -> Sequence[Team]:
         return (await self._session.scalars(select(Team).order_by(Team.id))).all()
 
+    async def page(self, limit: int, search: str = "", after: Team | None = None) -> Sequence[Team]:
+        """Teams by name, starting behind `after`: keyset paging, so page 1,000 costs the same as
+        page 1."""
+        query = select(Team).order_by(Team.name, Team.id).limit(limit)
+        if search:
+            query = query.where(Team.name.icontains(search, autoescape=True))
+        if after is not None:
+            query = query.where(tuple_(Team.name, Team.id) > (after.name, after.id))
+        return (await self._session.scalars(query)).all()
+
+    async def ids_created_by(self, actor: str) -> list[uuid.UUID]:
+        """Existing teams this actor created, according to the audit log."""
+        rows = await self._session.scalars(
+            select(Team.id)
+            .join(AuditEntry, AuditEntry.target_id == cast(Team.id, String))
+            .where(AuditEntry.action == TEAM_CREATED, AuditEntry.actor == actor)
+        )
+        return list(rows)
+
+    async def delete_teams(self, team_ids: Collection[uuid.UUID]) -> Sequence[Team]:
+        """Delete teams and all they own; returns the deleted rows."""
+        # Runs restrict the deletion of the datasets and prompts they used, so they go first.
+        await self._session.execute(delete(EvalRun).where(EvalRun.team_id.in_(team_ids)))
+        return (
+            await self._session.scalars(delete(Team).where(Team.id.in_(team_ids)).returning(Team))
+        ).all()
+
     async def touch_team(self, team_id: uuid.UUID, now: datetime) -> Team | None:
         """Bump `updated_at`, which versions the projected config; None if the team is unknown."""
         return await self._session.scalar(
@@ -174,10 +204,29 @@ class TeamRepository:
     async def policies_by_team(
         self, now: datetime, team_ids: Collection[uuid.UUID] | None = None
     ) -> dict[uuid.UUID, TeamPolicies]:
-        """Routes, key limits, budgets, blocked topics and prompts of the given teams (all when
-        None).
+        """The teams' settings plus their prompts: everything the gateway's config needs."""
+        policies = await self.settings_by_team(now, team_ids)
+        versions = select(Prompt.team_id, Prompt.name, PromptVersion).join(
+            Prompt, Prompt.id == PromptVersion.prompt_id
+        )
+        labels = select(Prompt.team_id, Prompt.name, PromptLabel.label, PromptLabel.version).join(
+            Prompt, Prompt.id == PromptLabel.prompt_id
+        )
+        if team_ids is not None:
+            versions = versions.where(Prompt.team_id.in_(team_ids))
+            labels = labels.where(Prompt.team_id.in_(team_ids))
+        for team_id, name, version in await self._session.execute(versions):
+            policies[team_id].prompt_versions.append((name, version))
+        for team_id, name, label, number in await self._session.execute(labels):
+            policies[team_id].prompt_labels.append((name, label, number))
+        return policies
 
-        Six queries whatever the number of teams. Only keys that still work (not revoked,
+    async def settings_by_team(
+        self, now: datetime, team_ids: Collection[uuid.UUID] | None = None
+    ) -> dict[uuid.UUID, TeamPolicies]:
+        """Routes, key limits, budgets and blocked topics of the given teams (all when None).
+
+        Four queries whatever the number of teams. Only keys that still work (not revoked,
         not expired) contribute a rate limit.
         """
         routes = select(Route).order_by(Route.team_id, Route.name)
@@ -186,19 +235,11 @@ class TeamRepository:
         )
         budgets = select(Budget)
         topics = select(BlockedTopic.team_id, BlockedTopic.topic)
-        versions = select(Prompt.team_id, Prompt.name, PromptVersion).join(
-            Prompt, Prompt.id == PromptVersion.prompt_id
-        )
-        labels = select(Prompt.team_id, Prompt.name, PromptLabel.label, PromptLabel.version).join(
-            Prompt, Prompt.id == PromptLabel.prompt_id
-        )
         if team_ids is not None:
             routes = routes.where(Route.team_id.in_(team_ids))
             keys = keys.where(ApiKey.team_id.in_(team_ids))
             budgets = budgets.where(Budget.team_id.in_(team_ids))
             topics = topics.where(BlockedTopic.team_id.in_(team_ids))
-            versions = versions.where(Prompt.team_id.in_(team_ids))
-            labels = labels.where(Prompt.team_id.in_(team_ids))
 
         policies: dict[uuid.UUID, TeamPolicies] = defaultdict(TeamPolicies)
         for route in await self._session.scalars(routes):
@@ -210,10 +251,6 @@ class TeamRepository:
             policies[budget.team_id].budget = budget
         for team_id, topic in await self._session.execute(topics):
             policies[team_id].blocked_topics.append(topic)
-        for team_id, name, version in await self._session.execute(versions):
-            policies[team_id].prompt_versions.append((name, version))
-        for team_id, name, label, number in await self._session.execute(labels):
-            policies[team_id].prompt_labels.append((name, label, number))
         return policies
 
     async def replace_blocked_topics(self, team_id: uuid.UUID, topics: Sequence[str]) -> None:
@@ -419,6 +456,23 @@ class AuditRepository:
         )
         await self._session.flush()
 
+    async def record_many(
+        self, actor: str, action: str, target_type: str, details: dict[str, dict[str, Any]]
+    ) -> None:
+        """One entry per target id, in one insert."""
+        self._session.add_all(
+            AuditEntry(
+                id=new_id(),
+                actor=actor,
+                action=action,
+                target_type=target_type,
+                target_id=target_id,
+                details=entry,
+            )
+            for target_id, entry in details.items()
+        )
+        await self._session.flush()
+
     async def newest(self, limit: int, before: uuid.UUID | None = None) -> Sequence[AuditEntry]:
         query = select(AuditEntry).order_by(AuditEntry.id.desc()).limit(limit)
         if before is not None:
@@ -445,6 +499,12 @@ class CatalogRepository:
             )
         ).all()
         return CatalogRows(providers, deployments, await self._latest_usd_inr_rate())
+
+    async def all_providers(self) -> Sequence[Provider]:
+        return (await self._session.scalars(select(Provider).order_by(Provider.name))).all()
+
+    async def all_deployments(self) -> Sequence[Deployment]:
+        return (await self._session.scalars(select(Deployment).order_by(Deployment.id))).all()
 
     async def existing_deployment_ids(self, ids: Collection[str]) -> set[str]:
         rows = await self._session.scalars(select(Deployment.id).where(Deployment.id.in_(ids)))

@@ -6,7 +6,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 from redis.asyncio import Redis
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -413,3 +413,68 @@ async def test_deployments_list_the_route_candidates(admin: httpx.AsyncClient) -
     ids = [deployment["id"] for deployment in response.json()["deployments"]]
     assert "openai/gpt-4.1-mini" in ids
     assert ids == sorted(ids)
+
+
+async def _pages(admin: httpx.AsyncClient, limit: int, **params: str) -> list[list[str]]:
+    """Team names page by page, following `next_after` to the end."""
+    pages: list[list[str]] = []
+    after: str | None = None
+    while True:
+        query = {"limit": limit, **params, **({"after": after} if after else {})}
+        body = (await admin.get("/api/v1/teams", params=query, headers=AUTH)).json()
+        pages.append([team["name"] for team in body["teams"]])
+        after = body["next_after"]
+        if after is None:
+            return pages
+
+
+async def test_team_pages_cover_every_team_once_in_name_order(admin: httpx.AsyncClient) -> None:
+    for name in ("Payments", "R&D", "Customer Support", "Offshore", "Delivery"):
+        await _create(admin, name)
+
+    assert await _pages(admin, 2) == [
+        ["Customer Support", "Delivery"],
+        ["Offshore", "Payments"],
+        ["R&D"],
+    ]
+
+
+async def test_team_search_ignores_case_and_treats_wildcards_as_text(
+    admin: httpx.AsyncClient,
+) -> None:
+    for name in ("Customer Support", "Offshore Support", "Payments", "100% Fresh"):
+        await _create(admin, name)
+
+    assert await _pages(admin, 1, q="support") == [["Customer Support"], ["Offshore Support"], []]
+    assert await _pages(admin, 10, q="%") == [["100% Fresh"]]
+    names = await admin.get("/api/v1/team-names", params={"q": "PAY"}, headers=AUTH)
+    assert [set(team) for team in names.json()["teams"]] == [{"id", "name"}]
+
+
+async def test_team_page_limits_and_cursor_are_checked(admin: httpx.AsyncClient) -> None:
+    for query in ("limit=0", "limit=101", "after=nope"):
+        assert (await admin.get(f"/api/v1/teams?{query}", headers=AUTH)).status_code == 422
+    gone = await admin.get(f"/api/v1/teams?after={uuid.uuid4()}", headers=AUTH)
+    assert (gone.status_code, gone.json()["error"]["code"]) == (404, "team_not_found")
+
+
+async def test_team_page_runs_a_fixed_number_of_queries(
+    admin: httpx.AsyncClient, settings: ControlPlaneSettings
+) -> None:
+    control_plane = build_control_plane(settings)
+    statements: list[str] = []
+    event.listen(
+        control_plane.engine.sync_engine,
+        "before_cursor_execute",
+        lambda _c, _cur, statement, *_: statements.append(statement),
+    )
+    counts = []
+    for total in (1, 8):
+        for index in range(total):
+            await _create(admin, f"Team {total}-{index}")
+        statements.clear()
+        await control_plane.teams.page(50)
+        counts.append(len(statements))
+    await control_plane.redis.aclose()
+    await control_plane.engine.dispose()
+    assert counts[0] == counts[1]

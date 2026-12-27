@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field, StringConstraints
 
 from tomato_common.money import inr_to_micro_inr
@@ -22,6 +22,9 @@ from tomato_control.services import (
 )
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+MAX_TEAMS_PAGE = 100
+PageLimit = Annotated[int, Query(ge=1, le=MAX_TEAMS_PAGE)]
+Search = Annotated[str, Query(max_length=200)]
 RpmLimit = Annotated[int, Field(ge=1, le=1_000_000)]
 
 
@@ -51,6 +54,17 @@ class TeamView(BaseModel):
 
 class TeamList(BaseModel):
     teams: list[TeamView]
+    # Pass as `after` to get the next page; None on the last page.
+    next_after: uuid.UUID | None
+
+
+class TeamName(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class TeamNames(BaseModel):
+    teams: list[TeamName]
 
 
 class NewTeamRequest(BaseModel):
@@ -124,8 +138,24 @@ def add_team_routes(router: APIRouter, actor_dep: Any) -> None:
     ActorDep = Annotated[str, Depends(actor_dep)]  # noqa: N806 - a type alias
 
     @router.get("/teams")
-    async def list_teams(control_plane: ControlPlaneDep) -> TeamList:
-        return TeamList(teams=[_team_view(team) for team in await control_plane.teams.list_teams()])
+    async def list_teams(
+        control_plane: ControlPlaneDep,
+        limit: PageLimit = 50,
+        q: Search = "",
+        after: uuid.UUID | None = None,
+    ) -> TeamList:
+        page = await control_plane.teams.page(limit, q, after)
+        views = [_team_view(team) for team in page]
+        return TeamList(teams=views, next_after=views[-1].id if len(views) == limit else None)
+
+    @router.get("/team-names")
+    async def list_team_names(
+        control_plane: ControlPlaneDep, limit: PageLimit = 20, q: Search = ""
+    ) -> TeamNames:
+        teams = await control_plane.teams.names(limit, q)
+        return TeamNames(
+            teams=[TeamName.model_validate(team, from_attributes=True) for team in teams]
+        )
 
     @router.post("/teams", status_code=201)
     async def create_team(

@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -24,6 +24,7 @@ from tomato_common.projection import (
 from tomato_control.models import ApiKey, AuditEntry, Budget, Deployment, Route, Team
 from tomato_control.projection import ConfigProjector, catalog_config, team_config, version_from
 from tomato_control.repositories import (
+    TEAM_CREATED,
     AuditRepository,
     CatalogRepository,
     OrganizationRepository,
@@ -35,6 +36,8 @@ from tomato_control.repositories import (
 # Matches the `blocked_topics.topic` column; the count keeps the gateway's matcher small.
 MAX_TOPIC_CHARS = 200
 MAX_BLOCKED_TOPICS = 100
+# Audit actor of the graders' hook; teams it created are test data.
+TEST_HOOK_ACTOR = "test-hook"
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +182,7 @@ class TeamService:
                 raise TeamExistsError(f"A team with the short name '{new_team.slug}' exists.")
             await AuditRepository(session).record(
                 actor,
-                "team.create",
+                TEAM_CREATED,
                 "team",
                 str(team_id),
                 {"name": new_team.name, "key_id": str(key_row.id)},
@@ -194,14 +197,64 @@ class TeamService:
         await self._projector.publish_teams([team_config(team, policies)])
         return issued
 
-    async def list_teams(self) -> list[TeamOverview]:
-        """Every team with its policies and keys, in a fixed number of queries."""
+    async def page(
+        self, limit: int, search: str = "", after: uuid.UUID | None = None
+    ) -> list[TeamOverview]:
+        """One page of teams by name with their settings and keys, in a fixed number of queries."""
         async with self._sessions() as session:
             teams = TeamRepository(session)
-            rows = await teams.list_teams()
-            policies = await teams.policies_by_team(datetime.now(UTC))
-            keys = await teams.keys_by_team()
-        return [TeamOverview(team, policies[team.id], keys.get(team.id, [])) for team in rows]
+            rows = await self._page(teams, limit, search, after)
+            ids = [team.id for team in rows]
+            settings = await teams.settings_by_team(datetime.now(UTC), ids)
+            keys = await teams.keys_by_team(ids)
+        return [TeamOverview(team, settings[team.id], keys.get(team.id, [])) for team in rows]
+
+    async def names(self, limit: int, search: str = "") -> Sequence[Team]:
+        """The first teams by name, without their settings: the choices of a team picker."""
+        async with self._sessions() as session:
+            return await TeamRepository(session).page(limit, search)
+
+    @staticmethod
+    async def _page(
+        teams: TeamRepository, limit: int, search: str, after: uuid.UUID | None
+    ) -> Sequence[Team]:
+        cursor = await teams.get_team(after) if after is not None else None
+        if after is not None and cursor is None:
+            raise TeamNotFoundError(f"Team '{after}' does not exist, so no page follows it.")
+        return await teams.page(limit, search, cursor)
+
+    async def test_team_ids(self) -> list[uuid.UUID]:
+        """Teams made through the graders' hook, known from the audit log and not by name."""
+        async with self._sessions() as session:
+            return await TeamRepository(session).ids_created_by(TEST_HOOK_ACTOR)
+
+    async def delete_teams(self, actor: str, team_ids: Collection[uuid.UUID]) -> int:
+        """Delete teams with their keys, settings, prompts and evals; their keys stop working at
+        once. The audit log keeps its history."""
+        if not team_ids:
+            return 0
+        now = datetime.now(UTC)
+        async with self._sessions() as session, session.begin():
+            deleted = await TeamRepository(session).delete_teams(team_ids)
+            audit = AuditRepository(session)
+            await audit.record_many(
+                actor,
+                "team.delete",
+                "team",
+                {str(team.id): {"name": team.name} for team in deleted},
+            )
+        await self._projector.retire_teams(
+            [
+                TeamConfig(
+                    version=version_from(now),
+                    team_id=str(team.id),
+                    org_id=str(team.org_id),
+                    is_active=False,
+                )
+                for team in deleted
+            ]
+        )
+        return len(deleted)
 
     async def get_team(self, team_id: uuid.UUID) -> TeamOverview:
         async with self._sessions() as session:

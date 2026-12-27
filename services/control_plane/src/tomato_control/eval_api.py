@@ -53,6 +53,8 @@ class CreatedEvalRun(EvalRunView):
 
 class EvalRunList(BaseModel):
     runs: list[EvalRunView]
+    # Pass as `before` to get the next (older) page; None on the last page.
+    next_before: uuid.UUID | None
 
 
 class VariantView(BaseModel):
@@ -195,9 +197,13 @@ def add_eval_routes(router: APIRouter, actor_dep: Any) -> None:
         team_id: uuid.UUID,
         control_plane: ControlPlaneDep,
         limit: Annotated[int, Query(ge=1, le=MAX_RUNS_PAGE)] = 20,
+        before: uuid.UUID | None = None,
     ) -> EvalRunList:
-        runs = await control_plane.evals.list_runs(team_id, limit)
-        return EvalRunList(runs=[EvalRunView(**_run_view(run, name)) for run, name in runs])
+        runs = await control_plane.evals.list_runs(team_id, limit, before)
+        return EvalRunList(
+            runs=[EvalRunView(**_run_view(run, name)) for run, name in runs],
+            next_before=runs[-1][0].id if len(runs) == limit else None,
+        )
 
     @router.get("/eval-runs/{run_id}")
     async def report(run_id: uuid.UUID, control_plane: ControlPlaneDep) -> EvalReport:

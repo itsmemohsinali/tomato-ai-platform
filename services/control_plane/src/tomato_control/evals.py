@@ -346,18 +346,22 @@ class EvalService:
                 by_item[result.item_id][result.variant_id] = result
             return [ItemResults(item, by_item[item.id]) for item in page]
 
-    async def list_runs(self, team_id: uuid.UUID, limit: int) -> list[tuple[EvalRun, str]]:
+    async def list_runs(
+        self, team_id: uuid.UUID, limit: int, before: uuid.UUID | None = None
+    ) -> list[tuple[EvalRun, str]]:
         async with self._sessions() as session:
             if await TeamRepository(session).get_team(team_id) is None:
                 raise TeamNotFoundError(f"Team '{team_id}' does not exist.")
-            rows = await session.execute(
+            query = (
                 select(EvalRun, Prompt.name)
                 .join(Prompt, Prompt.id == EvalRun.prompt_id)
                 .where(EvalRun.team_id == team_id)
                 .order_by(EvalRun.id.desc())
                 .limit(limit)
             )
-            return [(run, name) for run, name in rows]
+            if before is not None:
+                query = query.where(EvalRun.id < before)
+            return [(run, name) for run, name in await session.execute(query)]
 
     @staticmethod
     async def _version_schemas(

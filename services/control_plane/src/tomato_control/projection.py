@@ -160,6 +160,16 @@ class ConfigProjector:
                 pipe.publish(CONFIG_CHANNEL, message.model_dump_json())
             await pipe.execute()
 
+    async def retire_teams(self, configs: Sequence[TeamConfig]) -> None:
+        """Forget deleted teams. Gateways that hold one in memory get its inactive config, since
+        a deleted key alone would not reach them."""
+        async with self._redis.pipeline(transaction=False) as pipe:
+            for config in configs:
+                message = ConfigUpdate(update=TeamConfigUpdate(config=config))
+                pipe.delete(team_config_key(config.team_id))
+                pipe.publish(CONFIG_CHANNEL, message.model_dump_json())
+            await pipe.execute()
+
     async def publish_revocations(self, revocations: Sequence[tuple[str, str, int]]) -> None:
         """Mark (team id, key id, seconds to live) keys revoked for the gateway's check."""
         if not revocations:

@@ -45,7 +45,10 @@ class Organization(Base):
 
 class Team(Base):
     __tablename__ = "teams"
-    __table_args__ = (UniqueConstraint("org_id", "slug"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "slug"),
+        Index("ix_teams_name", "name", "id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"))

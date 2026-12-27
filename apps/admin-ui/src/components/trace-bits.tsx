@@ -2,11 +2,13 @@ import { Badge, Muted, RowLink, StatusBadge, Table, Td, type Column } from "@/co
 import { formatInr, formatMs, formatTime } from "@/lib/format";
 import type { TraceAttempt, TraceSummary } from "@/lib/types";
 
+const CACHE_HIT_LABEL: Record<string, string> = { exact: "same words", semantic: "same meaning" };
+
 export function CacheBadge({ cache }: { cache: string }) {
   if (!cache || cache === "miss" || cache === "bypass") {
     return <span className="text-ink-muted">{cache || "—"}</span>;
   }
-  return <Badge tone="success">{cache}</Badge>;
+  return <Badge tone="success">{CACHE_HIT_LABEL[cache] ?? cache}</Badge>;
 }
 
 const TRACE_HEAD: Column[] = [

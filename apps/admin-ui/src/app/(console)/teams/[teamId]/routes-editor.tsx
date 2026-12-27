@@ -17,7 +17,13 @@ const NEW_ROUTE: RoutePolicy = {
   ttft_timeout_ms: 15000,
   total_deadline_ms: 120000,
   max_output_tokens: null,
-  cache: { enabled: true, ttl_s: 3600, allow_high_temperature: false },
+  cache: {
+    enabled: true,
+    ttl_s: 3600,
+    allow_high_temperature: false,
+    semantic: true,
+    threshold: 0.92,
+  },
   guardrails: { pii_mode: "redact", schema_repair: true },
   shadow: null,
 };

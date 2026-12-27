@@ -194,6 +194,13 @@ export function RouteForm({
         >
           Reuse the answer when the same question comes again (saves money)
         </Checkbox>
+        <Checkbox
+          checked={cache.enabled && cache.semantic}
+          disabled={!cache.enabled}
+          onChange={(event) => change({ cache: { ...cache, semantic: event.target.checked } })}
+        >
+          Also when it is asked in slightly different words
+        </Checkbox>
 
         <Disclosure label="More settings" summary={summaryOf(draft)}>
           <div className="space-y-4">
@@ -256,6 +263,20 @@ export function RouteForm({
                   value !== null && change({ cache: { ...cache, ttl_s: value } })
                 }
               />
+              <Field label="How alike two wordings must be (%)">
+                <Input
+                  type="number"
+                  min={80}
+                  max={100}
+                  step="any"
+                  required
+                  defaultValue={Number((cache.threshold * 100).toFixed(2))}
+                  onChange={(event) =>
+                    event.target.value !== "" &&
+                    change({ cache: { ...cache, threshold: Number(event.target.value) / 100 } })
+                  }
+                />
+              </Field>
               <Field label="Test another model in the background">
                 <Select
                   value={shadow?.deployment ?? ""}

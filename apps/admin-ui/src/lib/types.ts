@@ -70,6 +70,7 @@ export type TraceDetail = SessionCall & {
   cache_write_tokens: number;
   usage_estimated: boolean;
   saved_micro_inr: number;
+  cache_similarity: number | null;
   pii_counts: Record<string, number>;
   blocked_topic: string;
   schema_result: string;
@@ -102,7 +103,13 @@ export type RoutePolicy = {
   ttft_timeout_ms: number;
   total_deadline_ms: number;
   max_output_tokens: number | null;
-  cache: { enabled: boolean; ttl_s: number; allow_high_temperature: boolean };
+  cache: {
+    enabled: boolean;
+    ttl_s: number;
+    allow_high_temperature: boolean;
+    semantic: boolean;
+    threshold: number;
+  };
   guardrails: { pii_mode: "redact" | "block"; schema_repair: boolean };
   shadow: { deployment: string; sample_rate: number } | null;
 };

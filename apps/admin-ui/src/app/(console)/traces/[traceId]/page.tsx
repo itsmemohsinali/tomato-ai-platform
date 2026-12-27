@@ -82,6 +82,12 @@ export default async function TracePage({ params }: PageProps<"/traces/[traceId]
             </Detail>
             <Detail label="Response cache">
               <CacheBadge cache={trace.cache} />
+              {trace.cache_similarity !== null && (
+                <span className="text-ink-muted">
+                  {" "}
+                  {Math.round(trace.cache_similarity * 100)}% alike
+                </span>
+              )}
             </Detail>
             <Detail label="Session">
               {trace.session_id ? (

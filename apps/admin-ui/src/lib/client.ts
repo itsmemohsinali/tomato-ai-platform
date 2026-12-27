@@ -18,7 +18,9 @@ export async function send<T = unknown>(
   } catch {
     return { ok: false, message: "The admin UI server did not answer." };
   }
-  if (response.status === 401) {
+  // A 401 from sign-in itself means a wrong username or password, not an ended session: its
+  // own message is shown below.
+  if (response.status === 401 && url !== "/bff/session") {
     return { ok: false, message: "Your session ended. Reload the page to sign in again." };
   }
   if (response.status === 204) {

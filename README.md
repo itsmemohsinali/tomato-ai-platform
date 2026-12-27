@@ -131,7 +131,7 @@ flowchart LR
 
 **The one rule behind the design:** the gateway's hot path touches only Redis and the providers, never Postgres or ClickHouse. The hot path ends at the last byte sent to the client. Budget settlement, the cache write, the trace and the shadow copy all happen after that, in the background, and may fail without the user ever noticing.
 
-The whole design, with the data model and trade-offs, is in **[the architecture](docs/01_ARCHITECTURE.md)**.
+The services, the data model and the trade-offs are in **[ARCHITECTURE.md](ARCHITECTURE.md)**; every component in depth is in [the full design](docs/01_ARCHITECTURE.md).
 
 ---
 
@@ -218,7 +218,8 @@ docs/                    problem statement, architecture, plans, guide, decision
 | | |
 |---|---|
 | 📘 [Full guide](docs/GUIDE.md) | Every feature with commands, API calls and results |
-| 🏗️ [Architecture](docs/01_ARCHITECTURE.md) | Services, request lifecycle, data model, scaling, failure modes |
+| 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Diagram, request path, data model, trade-offs |
+| 🔬 [Full design](docs/01_ARCHITECTURE.md) | Every component in depth, security, scaling, failure modes |
 | 🗺️ [Implementation plan](docs/02_IMPLEMENTATION_PLAN.md) | Phases, status, edge-case test catalogue |
 | 🧰 [Tech stack](docs/03_TECH_STACK.md) | Every tool and what it owns |
 | 📏 [Coding guidelines](docs/04_CODING_GUIDELINES.md) | The rules all code follows |

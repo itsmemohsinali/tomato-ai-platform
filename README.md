@@ -15,7 +15,9 @@ Routing and fallbacks, budgets, caching, guardrails, a prompt registry, evals an
 
 </div>
 
-<!-- Screenshot: Admin UI dashboard (added from the live site) -->
+![Admin UI dashboard: requests, error rate, spend, latency and spend by team](docs/images/dashboard.png)
+
+*The live Admin UI. Its teams and traffic are sample data (`tomato-control seed-demo`), not real customer requests.*
 
 ---
 
@@ -84,8 +86,15 @@ A real tool-using agent over a mock orders database. Every LLM call goes through
 
 Plus an **Admin UI**, a **load test** for gateway overhead and **shadow traffic** that compares a candidate model against production on real requests.
 
-<!-- Screenshot: eval report (v1 vs v2 across two models) -->
-<!-- Screenshot: agent chat with its session view -->
+**One request, step by step.** OpenAI failed with a 503, so Anthropic answered, and the trace shows both attempts:
+
+![Trace detail: the first provider failed, the second one answered](docs/images/trace.png)
+
+**One team's settings.** Keys, budget, blocked topics and routes, without a deploy:
+
+![Team page: API keys, monthly budget, blocked topics and routes](docs/images/team.png)
+
+*Both screenshots show sample data.*
 
 ---
 
@@ -241,7 +250,9 @@ docs/                    problem statement, architecture, plans, guide, decision
 
 - The cache prefers a miss to a wrong answer: a question reworded with other key words ("delete" for "remove") asks the provider again.
 - Blocked topics are matched as words and phrases. Matching them by meaning was measured and left out: it refused normal questions ([result](docs/M5_PLAN.md)).
-- On one local Windows process the load target is met at 1 stream but not at 50; the rerun on Linux with real Redis and more replicas is pending.
+- The dashboard, teams and traces on the live site are sample data.
+- The load test, the end-to-end tests and the eval results use fake AI providers. They prove that the platform works, not how good a real model's answers are.
+- The load target is met on the Linux server (p95 35 ms at 50 streams), but not with a single gateway process on Windows.
 - Admin users and roles are simplified to one admin login (username and password) that unlocks one admin token. The outbox relay, Grafana dashboards and A/B routing are not built.
 
 The full list, with what happens instead, is in [the guide](docs/GUIDE.md#known-limitations).

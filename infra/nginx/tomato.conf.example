@@ -1,0 +1,28 @@
+# Nginx site for running the stack behind an existing Nginx on the same host.
+# Compose then binds Caddy to loopback only (.env: TOMATO_HTTP_BIND=127.0.0.1:8090,
+# TOMATO_HTTPS_BIND=127.0.0.1:8453). Copy to /etc/nginx/sites-available/tomato, replace the
+# server_name, enable it, then `certbot --nginx -d <name>` adds TLS to this block.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name tomato.example.com;
+
+    client_max_body_size 10m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+
+        # Streamed answers (SSE) must reach the client chunk by chunk, and a long answer can
+        # take minutes: no buffering, long read timeout.
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+}

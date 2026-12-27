@@ -152,6 +152,8 @@ async def teams(
         _event(b, 80, latency_ms=2, status_code=429, error_code="budget_exceeded",
                served_provider="", served_model="", cost_micro_inr=0),
         _event(c, 90, latency_ms=70, cost_micro_inr=5_000),
+        _event(c, 95, latency_ms=12, cache=CacheStatus.SEMANTIC, cache_similarity=0.97,
+               cost_micro_inr=0, saved_micro_inr=5_000),
         _event(c, 30 * 60, latency_ms=9_000, cost_micro_inr=999_000),
     )  # fmt: skip
     return {"a": a, "b": b, "c": c}
@@ -162,7 +164,7 @@ async def _raw(clickhouse: AsyncClient, since: datetime, group: str) -> list[tup
     result = await clickhouse.query(
         f"SELECT {group} AS key, count(), countIf(status_code >= 400 AND status_code < 500),"  # noqa: S608
         " countIf(status_code >= 500), sum(cost_micro_inr), sum(saved_micro_inr),"
-        " sum(prompt_tokens), sum(completion_tokens), countIf(cache = 'exact'),"
+        " sum(prompt_tokens), sum(completion_tokens), countIf(cache IN ('exact', 'semantic')),"
         " countIf(fallback_used), quantiles(0.5, 0.95)(latency_ms)"
         " FROM traces FINAL WHERE ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')"
         " GROUP BY key ORDER BY key",
@@ -214,7 +216,8 @@ async def test_dashboard_by_team_matches_the_raw_traces(
     assert team_a["team_name"].startswith("Eval team ")
     team_c = next(t for t in body["teams"] if t["team_id"] == str(teams["c"]))
     assert team_c["spend_micro_inr"] == 5_000  # the 30-hour-old event is outside the window
-    assert body["total"]["requests"] == 9
+    assert team_c["cache_hit_rate"] == 0.5
+    assert body["total"]["requests"] == 10
     assert body["teams"][0]["team_id"] == str(teams["b"])  # biggest spender first
 
 
@@ -261,11 +264,11 @@ async def test_trace_list_is_newest_first_and_pages_without_gaps(
     seen: list[dict[str, Any]] = []
     for number in (1, 2, 3):
         page = (await admin.get(f"/api/v1/traces?limit=4&page={number}", headers=AUTH)).json()
-        assert page["total"] == 9
+        assert page["total"] == 10
         seen += page["traces"]
 
-    assert len(seen) == 9
-    assert len({t["trace_id"] for t in seen}) == 9
+    assert len(seen) == 10
+    assert len({t["trace_id"] for t in seen}) == 10
     times = [t["ts"] for t in seen]
     assert times == sorted(times, reverse=True)
     assert all(t["team_name"].startswith("Eval team ") for t in seen)
@@ -274,12 +277,12 @@ async def test_trace_list_is_newest_first_and_pages_without_gaps(
 @pytest.mark.parametrize(
     ("query", "count"),
     [
-        ("status=ok", 7),
+        ("status=ok", 8),
         ("status=client_error", 1),
         ("status=server_error", 1),
-        ("route=default", 9),
+        ("route=default", 10),
         ("route=other", 0),
-        ("hours=48", 10),
+        ("hours=48", 11),
     ],
 )
 async def test_trace_list_filters(
@@ -305,6 +308,9 @@ async def test_trace_detail_has_every_attempt(
         prompt_version=3,
         prompt_label="production",
         session_id="chat-9",
+        cache=CacheStatus.SEMANTIC,
+        # Exact in a 32-bit float, the column's type.
+        cache_similarity=0.96875,
     )
     await store(event)
 
@@ -320,6 +326,7 @@ async def test_trace_detail_has_every_attempt(
     )
     assert datetime.fromisoformat(detail["ts"]) == event.ts
     assert detail["schema_result"] == ""
+    assert (detail["cache"], detail["cache_similarity"]) == ("semantic", 0.96875)
 
 
 async def test_unknown_trace_is_404(admin: httpx.AsyncClient, clickhouse: AsyncClient) -> None:

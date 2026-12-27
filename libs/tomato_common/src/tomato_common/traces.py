@@ -25,7 +25,10 @@ class CacheStatus(StrEnum):
 
     # Looked up and not found, or the cache is not configured.
     MISS = "miss"
+    # The same question word for word.
     EXACT = "exact"
+    # A question with the same meaning in other words.
+    SEMANTIC = "semantic"
     # Not allowed to use the cache: tools, high temperature, no-cache header, route disabled.
     BYPASS = "bypass"
 
@@ -81,6 +84,8 @@ class TraceEvent(BaseModel):
     cache: CacheStatus = CacheStatus.MISS
     # Cost of the cached answer when it was made; a hit itself costs nothing.
     saved_micro_inr: int = Field(default=0, ge=0)
+    # How alike this question and the cached one were; None unless `cache` is `semantic`.
+    cache_similarity: float | None = Field(default=None, ge=0, le=1)
     # Personal data values redacted from the request, by type; the values are never stored.
     pii_counts: dict[str, int] = Field(default_factory=dict)
     blocked_topic: str = ""

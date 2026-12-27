@@ -75,6 +75,7 @@ class Route(Base):
         ),
         CheckConstraint("max_output_tokens > 0", name="max_output_tokens_positive"),
         CheckConstraint("cache_ttl_s BETWEEN 60 AND 604800", name="cache_ttl_range"),
+        CheckConstraint("cache_threshold BETWEEN 0.8 AND 1", name="cache_threshold_range"),
         CheckConstraint(_in_list("pii_mode", PII_MODES), name="pii_mode"),
         # A shadow candidate and its sample rate are set together or not at all.
         CheckConstraint(
@@ -98,6 +99,8 @@ class Route(Base):
     cache_enabled: Mapped[bool]
     cache_ttl_s: Mapped[int]
     cache_allow_high_temperature: Mapped[bool]
+    cache_semantic: Mapped[bool]
+    cache_threshold: Mapped[float] = mapped_column(Float)
     pii_mode: Mapped[str] = mapped_column(String(16))
     schema_repair: Mapped[bool]
     shadow_deployment: Mapped[str | None] = mapped_column(String(200))

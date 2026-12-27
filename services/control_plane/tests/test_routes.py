@@ -180,11 +180,27 @@ async def test_database_rejects_a_cache_ttl_outside_one_minute_to_one_week(
         await _insert_route(engine, team_id, cache_ttl_s=ttl_s)
 
 
+@pytest.mark.parametrize("threshold", [0.79, 1.01])
+async def test_database_rejects_a_cache_threshold_out_of_range(
+    engine: AsyncEngine, team_id: uuid.UUID, threshold: float
+) -> None:
+    with pytest.raises(IntegrityError, match="cache_threshold_range"):
+        await _insert_route(engine, team_id, cache_threshold=threshold)
+
+
 async def test_route_cache_settings_are_stored_and_projected(
     control_plane: ControlPlane, redis: Redis, team_id: uuid.UUID
 ) -> None:
     before = await _projected(redis, team_id)
-    creative = RoutePolicy(cache=CachePolicy(enabled=False, ttl_s=600, allow_high_temperature=True))
+    creative = RoutePolicy(
+        cache=CachePolicy(
+            enabled=False,
+            ttl_s=600,
+            allow_high_temperature=True,
+            semantic=False,
+            threshold=0.97,
+        )
+    )
 
     await control_plane.teams.set_route("test", team_id, "creative", creative)
 

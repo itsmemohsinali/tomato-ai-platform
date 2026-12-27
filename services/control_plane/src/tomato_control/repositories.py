@@ -43,6 +43,8 @@ def route_columns(policy: RoutePolicy) -> dict[str, Any]:
         "cache_enabled": policy.cache.enabled,
         "cache_ttl_s": policy.cache.ttl_s,
         "cache_allow_high_temperature": policy.cache.allow_high_temperature,
+        "cache_semantic": policy.cache.semantic,
+        "cache_threshold": policy.cache.threshold,
         "pii_mode": policy.guardrails.pii_mode.value,
         "schema_repair": policy.guardrails.schema_repair,
         "shadow_deployment": policy.shadow.deployment if policy.shadow else None,

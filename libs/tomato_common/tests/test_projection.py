@@ -45,6 +45,7 @@ def test_route_cache_defaults_to_on_for_an_hour() -> None:
     cache = RoutePolicy().cache
 
     assert cache == CachePolicy(enabled=True, ttl_s=3_600, allow_high_temperature=False)
+    assert (cache.semantic, cache.threshold) == (True, 0.92)
 
 
 def test_route_projected_before_the_cache_existed_still_parses() -> None:
@@ -64,6 +65,16 @@ def test_cache_ttl_outside_one_minute_to_one_week_is_rejected(ttl_s: int) -> Non
 @pytest.mark.parametrize("ttl_s", [60, 604_800])
 def test_cache_ttl_bounds_are_inclusive(ttl_s: int) -> None:
     assert CachePolicy(ttl_s=ttl_s).ttl_s == ttl_s
+
+
+@pytest.mark.parametrize("threshold", [0.79, 1.01])
+def test_cache_threshold_too_low_to_be_safe_or_above_one_is_rejected(threshold: float) -> None:
+    with pytest.raises(ValidationError):
+        CachePolicy(threshold=threshold)
+
+
+def test_cache_settings_projected_before_meaning_match_still_parse() -> None:
+    assert CachePolicy.model_validate_json('{"ttl_s": 600}') == CachePolicy(ttl_s=600)
 
 
 def test_route_guardrails_default_to_redact_with_schema_repair() -> None:

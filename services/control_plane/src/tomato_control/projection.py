@@ -93,6 +93,8 @@ def route_policy(route: Route) -> RoutePolicy:
                 "enabled": route.cache_enabled,
                 "ttl_s": route.cache_ttl_s,
                 "allow_high_temperature": route.cache_allow_high_temperature,
+                "semantic": route.cache_semantic,
+                "threshold": route.cache_threshold,
             },
             "guardrails": {"pii_mode": route.pii_mode, "schema_repair": route.schema_repair},
             "shadow": (

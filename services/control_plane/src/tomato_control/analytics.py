@@ -43,7 +43,7 @@ _SUMMARY_COLUMNS = """
 _DASHBOARD_TOTALS = """
     sum(requests) AS requests, sum(client_errors) AS client_errors,
     sum(server_errors) AS server_errors, sum(fallbacks) AS fallbacks,
-    sum(exact_hits) AS cache_hits, sum(prompt_tokens) AS prompt_tokens,
+    sum(exact_hits + semantic_hits) AS cache_hits, sum(prompt_tokens) AS prompt_tokens,
     sum(completion_tokens) AS completion_tokens, sum(cost_micro_inr) AS spend_micro_inr,
     sum(saved_micro_inr) AS saved_micro_inr, quantilesMerge(0.5, 0.95)(latency_ms) AS latency"""
 
@@ -90,8 +90,8 @@ _TRACE_COUNT = f"SELECT count() AS total{_TRACE_WINDOW}"
 
 _TRACE_DETAIL = f"""
 SELECT {_SUMMARY_COLUMNS}, org_id, key_id, strategy, attempts, cached_tokens,
-    cache_write_tokens, usage_estimated, saved_micro_inr, pii_counts, blocked_topic,
-    schema_result, prompt_label
+    cache_write_tokens, usage_estimated, saved_micro_inr, cache_similarity, pii_counts,
+    blocked_topic, schema_result, prompt_label
 FROM traces FINAL
 WHERE trace_id = {{trace_id:String}}
 LIMIT 1"""  # noqa: S608
@@ -231,6 +231,7 @@ class TraceDetail(SessionCall):
     cache_write_tokens: int
     usage_estimated: bool
     saved_micro_inr: int
+    cache_similarity: float | None
     pii_counts: dict[str, int]
     blocked_topic: str
     schema_result: str

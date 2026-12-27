@@ -76,6 +76,10 @@ class CachePolicy(BaseModel):
     ttl_s: int = Field(default=3_600, ge=60, le=604_800)
     # Requests asking for variety (temperature above 0.3) are cached only on routes that opt in.
     allow_high_temperature: bool = False
+    # Also reuse the answer to a question with the same meaning in other words.
+    semantic: bool = True
+    # Cosine similarity two wordings need, once their telling words are the same.
+    threshold: float = Field(default=0.92, ge=0.8, le=1)
 
 
 class PiiMode(StrEnum):

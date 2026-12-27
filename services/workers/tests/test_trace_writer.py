@@ -310,8 +310,19 @@ async def test_cache_hits_and_savings_are_stored_and_rolled_up(
         cache=CacheStatus.EXACT,
         saved_micro_inr=13,
     )
+    # 0.96875 is exact in a 32-bit float, the column's type.
+    reworded = [
+        hit.model_copy(
+            update={
+                "trace_id": f"a-reworded-{n}",
+                "cache": CacheStatus.SEMANTIC,
+                "cache_similarity": 0.96875,
+            }
+        )
+        for n in range(2)
+    ]
     bypass = _event("a-bypass", cache=CacheStatus.BYPASS)
-    events = [_event("a-miss"), hit, bypass]
+    events = [_event("a-miss"), hit, *reworded, bypass]
     writer = await _writer(redis, clickhouse)
     await _publish(redis, *events)
 
@@ -320,14 +331,15 @@ async def test_cache_hits_and_savings_are_stored_and_rolled_up(
     stored = sorted(await _stored(clickhouse), key=lambda event: event.trace_id)
     assert stored == sorted(events, key=lambda event: event.trace_id)
     raw = await clickhouse.query(
-        "SELECT team_id, count(), countIf(cache = 'exact'), sum(saved_micro_inr)"
+        "SELECT team_id, count(), countIf(cache = 'exact'), countIf(cache = 'semantic'),"
+        " sum(saved_micro_inr)"
         " FROM traces FINAL GROUP BY team_id"
     )
     rollup = await clickhouse.query(
-        "SELECT team_id, sum(requests), sum(exact_hits), sum(saved_micro_inr)"
+        "SELECT team_id, sum(requests), sum(exact_hits), sum(semantic_hits), sum(saved_micro_inr)"
         " FROM traces_minute GROUP BY team_id"
     )
-    assert rollup.result_rows == raw.result_rows == [("team-a", 3, 1, 13)]
+    assert rollup.result_rows == raw.result_rows == [("team-a", 5, 1, 2, 39)]
 
 
 async def test_guardrail_fields_are_stored_and_rolled_up(

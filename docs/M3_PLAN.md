@@ -254,4 +254,4 @@ The live database was upgraded from `0002` to `0003`.
 
 **Behaviour to know:** a reservation holds money until it is settled, so concurrent requests against a nearly spent soft budget can be refused while others are in flight (3 of 20 served in the burst above); sent one at a time, the rest of the budget is used. This is the price of never overspending beyond the documented bound.
 
-**Still open:** the compose e2e suites (`tests/e2e`, now including `test_limits.py`) have not been run (needs Docker). Nothing has been verified with real provider keys. The `gemini` question from §6 is still open.
+**Update (2026-12-27):** all compose end-to-end suites passed on the server, 19 of 19 (`infra/e2e.sh`). **Still open:** Nothing has been verified with real provider keys. The `gemini` question from §6 is still open.

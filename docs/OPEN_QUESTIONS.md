@@ -13,13 +13,13 @@ Items 8–12 list everything in [FINAL_DAY_PLAN.md](FINAL_DAY_PLAN.md) that cann
 | 3 | Public-key endpoint (JWKS) | Open | Nothing |
 | 4 | Meaning match (semantic layer of the M4 cache) | **Closed (2026-12-27):** built, see [M4_PLAN.md](M4_PLAN.md) §8 | Nothing |
 | 5 | How to test the meaning match on this machine | **Closed (2026-12-27):** real model in a throwaway environment; no vector search needed ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)) | Nothing |
-| 6 | Compose end-to-end suites have never run | Ready: `bash infra/e2e.sh`; first run open, **before submission** | Final proof |
+| 6 | Compose end-to-end suites | **Closed:** 19 of 19 passed on the server on 2026-12-27 | Final proof |
 | 7 | Blocked topics by meaning (M5b) | **Closed (2026-12-27):** measured and left out, it refuses normal questions | Nothing |
 | 8 | Real LLM provider keys | Open, **before submission** | Real eval report (M6), real agent behaviour (M8), shadow quality (G3), judge scorer, real fallback |
 | 9 | A real Redis 8 (pub/sub between processes, real latency) | Open, **before submission** | "Promote within 1 s" live proof (M6), live config push, load-test numbers (G2) |
 | 10 | A ClickHouse server for the live demo | Open, **before the presentation** | Dashboard, traces and sessions shown live by a deployed stack (M7, G1) |
 | 11 | The TEI embedding server | In compose for the cache since 2026-12-27; its first run on the Docker host is open, **before submission** | Embedding-similarity scorer (M6), shadow similarity (G3) |
-| 12 | Where the stack is deployed and demoed | Open, **before the presentation** | Live URL, compose e2e (item 6), real load numbers, TLS, security scans |
+| 12 | Where the stack is deployed and demoed | Open, **before the presentation** | Live URL, real load numbers, TLS, security scans |
 
 ---
 
@@ -60,7 +60,9 @@ The M4 cache has two layers ([M4_PLAN.md](M4_PLAN.md)):
 
 **Closed (2026-12-27).** The full ONNX model (470 MB, the file the server's container loads) ran in a throwaway environment that was deleted afterwards. Without vector search, the stand-in Redis covers every other part. The `embeddings` container itself is checked on the Docker host.
 
-## 6. Compose end-to-end suites have never run
+## 6. Compose end-to-end suites
+
+**Closed (2026-12-27).** `bash infra/e2e.sh` on the server: 19 of 19 passed in 79 s, with fake providers, real Redis 8, ClickHouse and the real embedding model. Three tests of the MCP server were added after that run. The history is below.
 
 `tests/e2e` (including `test_limits.py` and `test_cache.py`) needs the full compose stack, and this machine has no Docker. Nothing has been checked with real provider keys either.
 

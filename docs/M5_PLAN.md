@@ -394,6 +394,6 @@ Built together with M4b, after [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) item 5 is 
 
 ### Still open
 
-- The compose e2e suites, now including `test_guardrails.py`, have not been run (no Docker here).
+- Update (2026-12-27): all compose end-to-end suites passed on the server, 19 of 19 (`infra/e2e.sh`).
 - Nothing has been verified with real provider keys.
 - M5b, together with M4b ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) items 5 and 7).

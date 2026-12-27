@@ -447,7 +447,7 @@ Starts after M4a is done and the test question in [OPEN_QUESTIONS.md](OPEN_QUEST
 
 ### Still open
 
-- The compose e2e suites, now including `test_cache.py`, have not been run (no Docker here).
+- Update (2026-12-27): all compose end-to-end suites passed on the server, 19 of 19 (`infra/e2e.sh`).
 - Nothing has been verified with real provider keys.
 - The `gemini` question ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) item 1).
 - M4b, and how to test it ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) items 4 and 5).
@@ -495,4 +495,4 @@ The threshold calibration (Step 12) was run first, with the real model. It showe
 ### Still open
 
 - The `embeddings` container has not run here (no Docker). The same model file was used through the same HTTP interface.
-- The compose end-to-end suite, now with a reworded question, has not been run.
+- Update (2026-12-27): all compose end-to-end suites passed on the server, 19 of 19 (`infra/e2e.sh`). This includes the reworded question.

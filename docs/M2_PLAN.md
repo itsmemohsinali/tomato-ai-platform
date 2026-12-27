@@ -225,4 +225,4 @@ The migration was applied to the existing M1 database: each of 17 teams got its 
 | Mock provider flag | No `TOMATO_MOCK_PROVIDER_ENABLED`. The mock is its own service and image, used only by the test overlay. | Code that must never run in production is safer outside the production image than behind a flag. `03` and `04` were updated. |
 | M1 test fixes found on the first local run of the integration suites | Test prices too small to differ after rounding; pub/sub test race (now republishes); app startup in tests cached production logging and hid logs from later tests (root `conftest.py` keeps default logging). | These suites had never run before: no Docker. |
 
-**Still open:** the compose e2e suite (`tests/e2e`) has not been run (needs Docker). Nothing has been verified with real provider keys. The `gemini` question from §6 is still open.
+**Update (2026-12-27):** all compose end-to-end suites passed on the server, 19 of 19 (`infra/e2e.sh`). **Still open:** Nothing has been verified with real provider keys. The `gemini` question from §6 is still open.

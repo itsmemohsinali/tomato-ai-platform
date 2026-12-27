@@ -40,6 +40,8 @@ from tomato_control.prompt_registry import (
     PromptVersionNotFoundError,
     PromptVersionUnchangedError,
 )
+from tomato_control.provider_api import add_provider_routes
+from tomato_control.providers import GatewayUnavailableError, ProviderNotFoundError
 from tomato_control.repositories import PromptRows
 from tomato_control.services import (
     ApiKeyNotFoundError,
@@ -81,6 +83,8 @@ _ERROR_STATUS: dict[type[Exception], tuple[int, str]] = {
     TraceNotFoundError: (404, "trace_not_found"),
     SessionNotFoundError: (404, "session_not_found"),
     InvalidCursorError: (422, "invalid_cursor"),
+    ProviderNotFoundError: (404, "provider_not_found"),
+    GatewayUnavailableError: (503, "gateway_unavailable"),
     AnalyticsUnavailableError: (503, "analytics_unavailable"),
 }
 
@@ -125,6 +129,7 @@ def install_admin_api(app: FastAPI, admin_token: str) -> None:
     add_eval_routes(router, require_admin)
     add_team_routes(router, require_admin)
     add_observability_routes(router)
+    add_provider_routes(router)
     app.include_router(router)
     for error_type in _ERROR_STATUS:
         app.add_exception_handler(error_type, _domain_error)

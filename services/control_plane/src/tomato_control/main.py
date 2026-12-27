@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import clickhouse_connect
+import httpx
 import structlog
 from clickhouse_connect.driver.asyncclient import AsyncClient
 from fastapi import FastAPI, Request
@@ -20,6 +21,7 @@ from tomato_control.db import create_engine
 from tomato_control.evals import EvalService
 from tomato_control.projection import ConfigProjector
 from tomato_control.prompt_registry import PromptService
+from tomato_control.providers import ProviderService
 from tomato_control.services import AuditService, CatalogService, TeamService
 from tomato_control.settings import ControlPlaneSettings
 
@@ -81,6 +83,12 @@ def build_control_plane(
         audit=AuditService(sessions),
         evals=EvalService(sessions, redis),
         analytics=Analytics(clickhouse or clickhouse_factory(settings), sessions),
+        providers=ProviderService(
+            sessions,
+            httpx.AsyncClient(base_url=settings.gateway_url, timeout=settings.gateway_timeout_s)
+            if settings.gateway_url
+            else None,
+        ),
     )
 
 
@@ -91,6 +99,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        await control_plane.providers.close()
         await control_plane.analytics.close()
         await control_plane.redis.aclose()
         await control_plane.engine.dispose()

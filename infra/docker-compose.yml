@@ -133,6 +133,8 @@ services:
       TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0
       # Dashboard and trace views; the password must be URL-safe (or URL-encoded) here.
       TOMATO_CLICKHOUSE_URL: http://tomato:${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}@clickhouse:8123/tomato
+      # Asked which AI providers have a key and answer; the keys stay in the gateway.
+      TOMATO_GATEWAY_URL: http://gateway:8000
     restart: unless-stopped
     depends_on:
       migrate:

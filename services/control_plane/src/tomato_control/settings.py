@@ -22,6 +22,9 @@ class ControlPlaneSettings(BaseSettings):
     # Trace store of the dashboard and trace views: http://user:password@host:8123/database, the
     # password URL-encoded. Without it those endpoints answer 503; everything else still works.
     clickhouse_url: SecretStr | None = None
+    # A gateway replica on the private network, asked which providers have a key and answer.
+    gateway_url: str | None = None
+    gateway_timeout_s: float = Field(default=8.0, gt=0)
     clickhouse_timeout_s: float = Field(default=10.0, gt=0)
     cors_allowed_origins: list[str] = Field(default_factory=list)
 

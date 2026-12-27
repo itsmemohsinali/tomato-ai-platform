@@ -15,9 +15,11 @@ from tomato_common.money import inr_to_micro_inr
 from tomato_control.analytics import Analytics
 from tomato_control.evals import EvalService
 from tomato_control.prompt_registry import PromptService
+from tomato_control.providers import ProviderService
 from tomato_control.services import (
     MAX_BLOCKED_TOPICS,
     MAX_TOPIC_CHARS,
+    TEST_HOOK_ACTOR,
     AuditService,
     CatalogService,
     NewTeam,
@@ -39,6 +41,7 @@ class ControlPlane:
     audit: AuditService
     evals: EvalService
     analytics: Analytics
+    providers: ProviderService
 
 
 def get_control_plane(request: Request) -> ControlPlane:
@@ -94,7 +97,7 @@ async def create_eval_team(
     suffix = new_id().hex[-12:]
     api_key = (
         await control_plane.teams.create_team_with_key(
-            "test-hook",
+            TEST_HOOK_ACTOR,
             NewTeam(
                 name=f"Eval team {suffix}",
                 slug=f"eval-{suffix}",

@@ -55,7 +55,7 @@ The gateway's hot path touches only Redis and the providers: never Postgres or C
 | [Coding guidelines](04_CODING_GUIDELINES.md) | Mandatory rules for all code |
 | [Decision records](adr/) | Why key choices were made |
 | [Final-day plan](FINAL_DAY_PLAN.md) | How M6–G3 were built, with each part's build result and test counts |
-| [Open questions](OPEN_QUESTIONS.md) | What needs real keys, Redis 8, ClickHouse, TEI or a Docker host, and the steps once they exist |
+| [Open questions](OPEN_QUESTIONS.md) | What is still open, and how earlier questions were settled |
 | [Demo script](DEMO_SCRIPT.md) | A 10-minute click-by-click demo |
 | [Presentation](PRESENTATION.md) | The presentation outline |
 

@@ -159,6 +159,7 @@ curl -s -X POST https://tomato.179.198.193.246.sslip.io/api/eval/team \
 # then: base_url=https://tomato.179.198.193.246.sslip.io/v1  api_key=<the key above>
 ```
 
+- **Postman:** import [`tomato.postman_collection.json`](tools/postman/tomato.postman_collection.json) and run it. It makes its own key and checks chat, streaming, tools, cache, fallback and limits.
 - **Refund agent:** open **Agent chat** in the Admin UI, pick a customer and ask about an order. Try CUST-02 and "Where is my order TMT-2007?".
 - **MCP server:** ask "which team spent the most yesterday?" from an AI app. The token below is a public demo token: it only reads this demo's reports and can't change anything.
 
@@ -250,7 +251,7 @@ docs/                    problem statement, architecture, plans, guide, decision
 | 📏 [Coding guidelines](docs/04_CODING_GUIDELINES.md) | The rules all code follows |
 | 🧭 [Decision records](docs/adr/) | Why the key choices were made |
 | 🔌 [MCP server](docs/GUIDE.md#mcp-server-ask-from-an-ai-app) | Ask "which team spent the most yesterday?" from an AI app |
-| ❓ [Open questions](docs/OPEN_QUESTIONS.md) | What still needs real keys or infrastructure, with the steps |
+| ❓ [Open questions](docs/OPEN_QUESTIONS.md) | What is still open, and how earlier questions were settled |
 | 🎬 [Demo script](docs/DEMO_SCRIPT.md) | A 10-minute walkthrough |
 
 ---

@@ -1,6 +1,6 @@
 # Bonus — MCP Server: Build Plan
 
-The build plan for the MCP server (Phase 9 of `02_IMPLEMENTATION_PLAN.md`; design in `01_ARCHITECTURE.md` §5.20). **Status: built and tested here on 27 December 2026 (steps 1 to 7); the server steps (8) are open.** Result: §11.
+The build plan for the MCP server (Phase 9 of `02_IMPLEMENTATION_PLAN.md`; design in `01_ARCHITECTURE.md` §5.20). **Status: built, tested and live at `/mcp` since 27 December 2026.** Result: §11.
 
 > **Brief:** "An MCP server over the platform ('which team spent the most yesterday?')."
 >
@@ -138,4 +138,6 @@ Any write action, asking for data by free-form SQL, users and roles (one token, 
 - **Gate 2 passed:** no change under `services/{gateway,control_plane,workers}`, `apps` or `libs`; no migration.
 - **Gate 3 passed:** 1,082 tests (the 1,046 from before and 36 new), with only the known pub/sub failure. ruff and `mypy --strict` are clean.
 - **Live run here, without Docker:** the MCP server with the real control plane and gateway behind a small proxy, on demo data. The three tests in `tests/e2e/test_mcp.py` passed, and "which team spent the most yesterday?" named the team and the amount.
-- **Gates 4 to 6 are open.** They need the server: the containers, the real ClickHouse server and Caddy. Caddy is not installed here, so its file has not been validated yet.
+- **Gate 4 passed:** `bash infra/e2e.sh` on the server, 22 of 22, through the real Caddyfile, ClickHouse and containers. An earlier run had 21 of 22; the failure was a timing gap in an older cache test, now fixed.
+- **Gate 5 passed:** Caddy reported "Valid configuration" before the live proxy was recreated.
+- **Gate 6 passed:** on the live site the login page and `/api/healthz` answer 200, `/mcp` without a token answers 401, and both gateway containers are healthy. With the token, "which team spent the most yesterday?" returned the team and the amount.

@@ -13,7 +13,7 @@ Items 8–12 list everything in [FINAL_DAY_PLAN.md](FINAL_DAY_PLAN.md) that cann
 | 3 | Public-key endpoint (JWKS) | Open | Nothing |
 | 4 | Meaning match (semantic layer of the M4 cache) | **Closed (2026-12-27):** built, see [M4_PLAN.md](M4_PLAN.md) §8 | Nothing |
 | 5 | How to test the meaning match on this machine | **Closed (2026-12-27):** real model in a throwaway environment; no vector search needed ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)) | Nothing |
-| 6 | Compose end-to-end suites | **Closed:** 19 of 19 passed on the server on 2026-12-27 | Final proof |
+| 6 | Compose end-to-end suites | **Closed:** 22 of 22 passed on the server on 2026-12-27 | Final proof |
 | 7 | Blocked topics by meaning (M5b) | **Closed (2026-12-27):** measured and left out, it refuses normal questions | Nothing |
 | 8 | Real LLM provider keys | Open, **before submission** | Real eval report (M6), real agent behaviour (M8), shadow quality (G3), judge scorer, real fallback |
 | 9 | A real Redis 8 (pub/sub between processes, real latency) | Open, **before submission** | "Promote within 1 s" live proof (M6), live config push, load-test numbers (G2) |
@@ -62,7 +62,7 @@ The M4 cache has two layers ([M4_PLAN.md](M4_PLAN.md)):
 
 ## 6. Compose end-to-end suites
 
-**Closed (2026-12-27).** `bash infra/e2e.sh` on the server: 19 of 19 passed in 79 s, with fake providers, real Redis 8, ClickHouse and the real embedding model. Three tests of the MCP server were added after that run. The history is below.
+**Closed (2026-12-27).** `bash infra/e2e.sh` on the server: 22 of 22 passed in 80 s, with fake providers, real Redis 8, ClickHouse and the real embedding model. The first run had 19 tests, all passed. With the three MCP server tests added, one older cache test failed once: it read the per-minute totals before ClickHouse had filled them. The test now waits for them. The history is below.
 
 `tests/e2e` (including `test_limits.py` and `test_cache.py`) needs the full compose stack, and this machine has no Docker. Nothing has been checked with real provider keys either.
 

@@ -169,7 +169,7 @@ With `TOMATO_TEST_HOOKS_ENABLED=true`, the graders' hooks are on: `POST /api/eva
 ## Proof that it works
 
 - **1082 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
-- **19 of 19 end-to-end tests** on the deployment server, against the full Docker stack with fake providers and the real embedding model (`bash infra/e2e.sh`).
+- **22 of 22 end-to-end tests** on the deployment server, against the full Docker stack with fake providers and the real embedding model (`bash infra/e2e.sh`).
 - **84 of 84 live checks** with every service running: the graders' contract on two gateway replicas, prompts and promote, an eval run, the agent through a provider outage, the dashboard, every Admin UI screen, shadow traffic and a load run.
 - **No phone number, email, Aadhaar or PAN** found in any service log during that run.
 - `ruff` and `mypy --strict` are clean, and the Admin UI passes lint, typecheck and build.

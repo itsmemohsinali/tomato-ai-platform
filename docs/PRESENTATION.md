@@ -77,7 +77,7 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 | | |
 |---|---|
 | Automated tests | **1082 pass** against real Postgres, the stand-in Redis and the ClickHouse engine; 1 known failure needs real Redis pub/sub |
-| End-to-end (server) | **19/19** against the full Docker stack: resilience, limits, traces, cache with the real embedding model, guardrails |
+| End-to-end (server) | **22/22** against the full Docker stack: resilience, limits, traces, cache with the real embedding model, guardrails, MCP server |
 | Static checks | ruff + `mypy --strict` clean; UI typecheck, lint and build clean |
 | Live check | **84/84** with every service running: grader contract on two replicas, prompts, evals, agent, dashboard, UI, shadow, load; no PII in any log |
 | Eval (mock providers) | `refund-decision` v2 100% vs v1 60%, on both models; Haiku costs about a third of gpt-4.1-mini |
@@ -103,7 +103,7 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 - a prompt diff view;
 - A/B routing, the Postman collection.
 
-**Bonus built:** a read-only MCP server, so an AI app can answer "which team spent the most yesterday?".
+**Bonus, live:** a read-only MCP server, so an AI app can answer "which team spent the most yesterday?".
 
 **Needs real infrastructure** ([OPEN_QUESTIONS](OPEN_QUESTIONS.md) items 8–12):
 - real provider keys;

@@ -229,7 +229,7 @@ For OpenAI-format providers each chunk is decoded once (orjson) so usage can be 
 
 **Anthropic specifics (API version `2026-10-21`):** `temperature`, `top_p` and `top_k` are never forwarded (that API version rejects them on every model). Forced `tool_choice` (`required` / a named function) is downgraded to `auto` on deployments flagged `supports_forced_tool_choice=false`. Per-deployment `request_overrides` in the catalog switch thinking off where the model allows it (e.g. `{"thinking": {"type": "disabled"}}`), so OpenAI-format clients never have to round-trip thinking blocks.
 
-One shared `httpx.AsyncClient` per provider per process: keep-alive pool, HTTP/2 where supported, explicit timeouts.
+One shared `httpx.AsyncClient` per provider per process: keep-alive pool (HTTP/1.1, aiohttp transport), explicit timeouts.
 
 ### 5.3 Model catalog and `"model": "auto"`
 
@@ -482,7 +482,7 @@ Known limitation (documented and tested): a bare 10-digit number starting with 6
 Per-team list, projected into the team config (`blocked_topics`) by every command that publishes a team, and replaced with `tomato-control set-blocked-topics`.
 
 1. **Keyword / phrase match (M5a):** NFKC + case-fold + Devanagari digits, every non-letter/digit becomes a space; an Aho–Corasick automaton holds each topic as a padded whole word or phrase, plus simple `s`/`es` plurals → O(text length), independent of the number of topics. The automaton is built once per topic list (bounded LRU). Only **user** messages are checked: a team's own system prompt often names what it forbids.
-2. **Embedding similarity (M5b, planned):** topic vectors projected with the team config, compared with the embedding of the last user turn that the semantic cache computes anyway (one embedding serves both); threshold 0.85.
+2. **Embedding similarity (M5b):** measured with the real model and left out, because it refused normal questions (`M5_PLAN.md`, section M5b).
 3. Blocked → `400 blocked_topic` naming the topic (the team's own setting). The check runs before the cache, so a cached answer is never served for a newly blocked topic. Traced as `blocked_topic`.
 
 #### JSON-schema output validation with one repair retry
@@ -533,7 +533,7 @@ gateway ──XADD (MAXLEN ~ 1M)──► Redis stream "stream:traces"
                       per-minute rollups (team, route, deployment)
 ```
 
-- **Non-blocking:** the gateway's `XADD` runs after the response, with a 50 ms timeout; on failure the event is dropped and counted. The stream is capped (`MAXLEN ~`) so a dead worker cannot exhaust Redis memory; queue lag is a metric with an alert.
+- **Non-blocking:** the gateway's `XADD` runs after the response, with a 2 s timeout; on failure the event is dropped and logged. The stream is capped (`MAXLEN ~`) so a dead worker cannot exhaust Redis memory; queue lag is a metric with an alert.
 - **One event per request:** served, refused (401 revoked key, 429, 4xx), failed, or interrupted mid-stream. The request's ledger builds it in the endpoint, from what the request already knows (route, strategy, `attempts[]`, usage, cost), and closes exactly once, which also settles the budget. A request with an invalid key has no team, so it is logged but not traced. Every response, errors included, carries `X-Tomato-Trace-Id`.
 - **At-least-once + idempotent:** the worker acknowledges (`XACK`) only after ClickHouse confirms the insert. Both tables keep a deduplication window, so a retried batch (the same rows again) is dropped by the server. An event that comes back in a *different* batch (a worker died between insert and acknowledge) is merged away by `ReplacingMergeTree` (exact reads use `FINAL`) but is counted twice in the per-minute rollup; that needs a crash at one exact moment and is accepted.
 - **Failures:** ClickHouse unreachable → the worker retries the same batch with backoff; the messages stay pending and no redelivery is counted, so an outage delays traces but never dead-letters them. Any other failure leaves the batch pending; a message idle for 60 s is reclaimed (`XAUTOCLAIM`) by any worker. A message delivered 5 times without success, or one that cannot be decoded, moves to `stream:traces:dlq` with the reason.

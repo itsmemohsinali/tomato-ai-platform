@@ -14,11 +14,11 @@ Items 8–12 list everything in [FINAL_DAY_PLAN.md](FINAL_DAY_PLAN.md) that cann
 | 4 | Meaning match (semantic layer of the M4 cache) | **Closed (2026-12-27):** built, see [M4_PLAN.md](M4_PLAN.md) §8 | Nothing |
 | 5 | How to test the meaning match on this machine | **Closed (2026-12-27):** real model in a throwaway environment; no vector search needed ([ADR-0006](adr/0006-telling-words-gate-the-meaning-match.md)) | Nothing |
 | 6 | Compose end-to-end suites have never run | Open, **before submission** | Final proof |
-| 7 | Blocked topics by meaning (M5b) | Open; the embedding server it needs is in compose now | Paraphrased blocked topics |
+| 7 | Blocked topics by meaning (M5b) | **Closed (2026-12-27):** measured and left out, it refuses normal questions | Nothing |
 | 8 | Real LLM provider keys | Open, **before submission** | Real eval report (M6), real agent behaviour (M8), shadow quality (G3), judge scorer, real fallback |
 | 9 | A real Redis 8 (pub/sub between processes, real latency) | Open, **before submission** | "Promote within 1 s" live proof (M6), live config push, load-test numbers (G2) |
 | 10 | A ClickHouse server for the live demo | Open, **before the presentation** | Dashboard, traces and sessions shown live by a deployed stack (M7, G1) |
-| 11 | The TEI embedding server | In compose for the cache since 2026-12-27; its first run on the Docker host is open, **before submission** | M5b, embedding-similarity scorer (M6), shadow similarity (G3) |
+| 11 | The TEI embedding server | In compose for the cache since 2026-12-27; its first run on the Docker host is open, **before submission** | Embedding-similarity scorer (M6), shadow similarity (G3) |
 | 12 | Where the stack is deployed and demoed | Open, **before the presentation** | Live URL, compose e2e (item 6), real load numbers, TLS, security scans |
 
 ---
@@ -81,9 +81,9 @@ The M5 blocked-topics policy has two layers ([M5_PLAN.md](M5_PLAN.md)):
 
 **Status (2026-12-24):** M5a is built: the keyword layer is live (`M5_PLAN.md` §7).
 
-**What it costs:** until M5b lands, a blocked-topic prompt that never uses the topic word is not refused.
+**What it costs:** a blocked-topic prompt that never uses the topic word is not refused.
 
-**Still open:** when M5b is built, which depends on item 5.
+**Closed (2026-12-27): not built.** The real model was tested first and wrongly refuses normal customer questions ([M5_PLAN.md](M5_PLAN.md), section M5b). A team can add related words to its list (`vote`, `election`). Judging topics with an LLM is the likely way forward; it needs real keys (item 8) and adds cost and delay to each request.
 
 ## 8. Real LLM provider keys
 
@@ -122,15 +122,14 @@ The M5 blocked-topics policy has two layers ([M5_PLAN.md](M5_PLAN.md)):
 **What waits on it:**
 - **M6 "promote without a deploy, within 1 s":** promote publishes the new team config. Locally, tests apply the published message in-process; the live proof (two running gateways switch at once) needs real pub/sub.
 - **Live config changes in general** (budgets, routes, topics, prompts, made from the Admin UI or the API) reaching running gateways without a restart. This includes an eval run started for a team whose prompt was created after the team's first gateway request: the running gateway does not know the prompt yet, and every job fails with `prompt_not_found` (seen in the delivery live run). Locally the gateways are restarted after `project-all`, and the G1 live check makes every change before a team's first gateway request. Key revocation does not wait on this: the gateway reads the revocation marker from Redis on every request.
-- **G2 load numbers:** gateway overhead includes Redis round trips; numbers taken with the stand-in Redis overstate it. The local run (README table) misses the 50 ms target at 50 streams: p95 769 ms, because one Windows gateway process saturates at about 50 req/s.
-- **M4b and M5b** need Redis 8 vector search (item 5).
+- **G2 load numbers:** gateway overhead includes Redis round trips, and the stand-in Redis overstates them. Locally (README table) 50 users at a normal pace are under 50 ms (p95 19.8 ms); 50 non-stop streams are not (p95 249 ms), with the stand-in close to its limit.
 
 **Options:** the same three as item 5: Docker Desktop, a portable Redis 8 build (deleted after testing), or CI / the deployment VM (item 12). One real Redis 8 settles items 5 and 9 together.
 
 **Steps once it exists:**
 1. Point `TOMATO_TEST_REDIS_URL` and the live env at it; run the full suite. The pub/sub test should then pass.
 2. Live: two gateways, promote `refund-agent` v1 → v2, and measure the time until both serve v2. The target is under 1 s.
-3. Rerun the G2 load script on Linux (the Docker image: uvloop + httptools) and replace the README table. Start with one gateway replica at 1, 10, 25 and 50 streams, then add replicas behind Caddy until p95 at 50 streams is under 50 ms; record the replica count. If one replica still saturates early, the local profile points first at the provider HTTP client: try `http2=False` for plain-HTTP providers and a smaller `TOMATO_PROVIDER_MAX_CONNECTIONS` (fewer pooled connections to scan per request), and measure each change on its own.
+3. Run `bash infra/loadtest.sh` on the server (Docker image with uvloop and httptools, real Redis 8, two gateways) and add its figures to the README. If p95 at 50 non-stop streams is not under 50 ms, raise the gateway `replicas` and measure again; record the replica count.
 
 ## 10. A ClickHouse server for the live demo
 
@@ -152,7 +151,6 @@ The M5 blocked-topics policy has two layers ([M5_PLAN.md](M5_PLAN.md)):
 **Why it is open:** the embedding model (`multilingual-e5-small`, served by TEI) runs in a container, and there is no Docker here.
 
 **What waits on it:**
-- M5b, blocked topics by meaning (item 7).
 - The `embedding_similarity` eval scorer (M6).
 - Embedding similarity in the shadow report (G3; text overlap is used until then).
 

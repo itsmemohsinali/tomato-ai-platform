@@ -402,7 +402,7 @@ for result in results:
 
 ## 12. Network best practices
 
-- **Connection reuse:** one long-lived `httpx.AsyncClient` per provider per process, keep-alive, HTTP/2 where supported; one Redis and one DB pool per process. Never create a client per request.
+- **Connection reuse:** one long-lived `httpx.AsyncClient` per provider per process, keep-alive; one Redis and one DB pool per process. Never create a client per request.
 - **Timeouts everywhere:** connect, read, write, pool acquire, plus an overall deadline per request. No unlimited waits.
 - **Retries:** only for retryable errors (§`01_ARCHITECTURE` 5.5), exponential backoff with full jitter, capped, bounded by the remaining deadline, honour `Retry-After`. Never stack retries (no SDK-level retries under ours).
 - **Deadline propagation:** pass the remaining time down; don't start an attempt that cannot finish in time.

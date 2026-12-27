@@ -11,7 +11,7 @@ Routing and fallbacks, budgets, caching, guardrails, a prompt registry, evals an
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-control%20plane-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-limits%20%C2%B7%20cache%20%C2%B7%20streams-DC382D?logo=redis&logoColor=white)
 ![ClickHouse](https://img.shields.io/badge/ClickHouse-traces-FFCC01?logo=clickhouse&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-1039%20passing-2EA44F)
+![Tests](https://img.shields.io/badge/tests-1046%20passing-2EA44F)
 
 </div>
 
@@ -37,7 +37,7 @@ from openai import OpenAI
 
 client = OpenAI(base_url="https://<your-host>/v1", api_key="tmt_live_...")
 reply = client.chat.completions.create(
-    model="auto",                       # the team's routing policy decides
+    model="auto",  # the team's routing policy decides
     messages=[{"role": "user", "content": "Where is my order?"}],
     stream=True,
 )
@@ -102,7 +102,7 @@ Plus an **Admin UI**, a **load test** for gateway overhead and **shadow traffic*
 | M7 | Trace per request, dashboard with p50/p95, error rate, spend by team | ✅ Built and tested |
 | M8 | Refund agent with tools through the gateway, traces visible | ✅ Built and tested |
 | G1 | Admin UI for teams, keys, budgets and policies | ✅ Built and tested |
-| G2 | Load test, 50 streams, gateway overhead | ✅ Built; the < 50 ms target is met at 1 stream locally, rerun on Linux pending |
+| G2 | Load test, 50 streams, gateway overhead | ✅ Built; under 50 ms for 50 users at a normal pace, not yet for 50 non-stop streams; server run pending |
 | G3 | Shadow traffic with a comparison report | ✅ Built and tested |
 
 Every item, with commands and API calls, is in the **[full guide](docs/GUIDE.md)**.
@@ -168,7 +168,7 @@ With `TOMATO_TEST_HOOKS_ENABLED=true`, the graders' hooks are on: `POST /api/eva
 
 ## Proof that it works
 
-- **1039 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
+- **1046 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
 - **84 of 84 live checks** with every service running: the graders' contract on two gateway replicas, prompts and promote, an eval run, the agent through a provider outage, the dashboard, every Admin UI screen, shadow traffic and a load run.
 - **No phone number, email, Aadhaar or PAN** found in any service log during that run.
 - `ruff` and `mypy --strict` are clean, and the Admin UI passes lint, typecheck and build.
@@ -177,16 +177,18 @@ With `TOMATO_TEST_HOOKS_ENABLED=true`, the graders' hooks are on: `POST /api/eva
 
 The gateway measures its own overhead (`gateway_overhead_seconds`): time to the first byte minus the time spent waiting on providers. `tools/loadtest/stream_load.py` drives N streaming clients against mock providers that answer after a fixed 200 ms.
 
-**Local run, not production numbers:** Windows 11, 12 logical CPUs, **one** gateway process, a single-threaded Python stand-in for Redis.
+**Local run, not production numbers:** Windows 11, 12 logical CPUs, two gateway processes, a single-threaded Python stand-in for Redis.
 
-| Concurrent streams | Requests | Throughput | Errors | Overhead p50 | p95 | p99 |
-|---|---|---|---|---|---|---|
-| 1 | 136 | 4.5 req/s | 0 | 7.2 ms | **15.3 ms** | 36.4 ms |
-| 10 | 1,074 | 35.5 req/s | 0 | 31.8 ms | 97.2 ms | 329 ms |
-| 25 | 923 | 30.2 req/s | 0 | 156 ms | 930 ms | > 1 s |
-| 50 | 2,978 | 49.2 req/s | 0 | 185 ms | **769 ms** | 991 ms |
+| Load on two gateways | Throughput | Errors | Overhead p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| **50 users, about 1 s between questions** | 37 req/s | 0 | 8.8 ms | **19.8 ms** | 31.8 ms |
+| **60 users reading 200-word answers** (about 50 streams open at once) | 6.4 req/s | 0 | 8.6 ms | **28.2 ms** | 47.7 ms |
+| 1 stream, no pause | 4.5 req/s | 0 | 7.2 ms | 13.0 ms | 16.6 ms |
+| 10 streams, no pause | 40 req/s | 0 | 26 ms | 49.1 ms | 81 ms |
+| 25 streams, no pause | 80 req/s | 0 | 55 ms | 197 ms | 245 ms |
+| 50 streams, no pause | 117 req/s | 0 | 91 ms | **249 ms** | 844 ms |
 
-The gateway's own work is small (p95 15 ms at one stream), but one local process saturates at about 50 requests a second, so at 50 streams requests queue and **the 50 ms target is missed here**. The deployed setup is Linux with uvloop, real Redis and several gateway replicas; that rerun replaces this table. Details and the profile are in [the guide](docs/GUIDE.md#load-test-gateway-overhead).
+**The 50 ms target is met for 50 users at a normal pace, and missed here for 50 clients that never pause**, which ask for about 250 requests a second. There the stand-in Redis is close to its limit, so the real figure comes from the server: `bash infra/loadtest.sh` measures it on a temporary copy with fake providers. The load test also found and fixed two faults: a slow connection pool and lost traces. Details and the profile are in [the guide](docs/GUIDE.md#load-test-gateway-overhead).
 
 ---
 
@@ -213,7 +215,7 @@ libs/tomato_common/      code shared by the services
 apps/refund_agent/       the reference agent with its own orders database
 apps/admin-ui/           the Admin UI
 infra/                   Docker Compose, Dockerfiles, Caddy, Nginx example, schemas, seeds
-tools/loadtest/          streaming load test for gateway overhead
+tools/loadtest/          load tests: gateway overhead, pages and read APIs
 docs/                    problem statement, architecture, plans, guide, decisions
 ```
 
@@ -238,7 +240,7 @@ docs/                    problem statement, architecture, plans, guide, decision
 ## Known limitations
 
 - The cache prefers a miss to a wrong answer: a question reworded with other key words ("delete" for "remove") asks the provider again.
-- Blocked topics by meaning are not built yet; topics are matched as words and phrases.
+- Blocked topics are matched as words and phrases. Matching them by meaning was measured and left out: it refused normal questions ([result](docs/M5_PLAN.md)).
 - On one local Windows process the load target is met at 1 stream but not at 50; the rerun on Linux with real Redis and more replicas is pending.
 - Admin users and roles are simplified to one admin login (username and password) that unlocks one admin token. The outbox relay, Grafana dashboards, A/B routing and the MCP server are not built.
 

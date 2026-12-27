@@ -8,7 +8,7 @@ The gateway is network-bound: provider calls take hundreds of milliseconds to se
 
 ## Decision
 
-All backend services use Python 3.13, FastAPI on Uvicorn (uvloop, httptools), Pydantic v2, httpx (HTTP/2) and orjson, in one uv workspace. Provider calls use httpx directly, not provider SDKs.
+All backend services use Python 3.13, FastAPI on Uvicorn (uvloop, httptools), Pydantic v2, httpx and orjson, in one uv workspace. Provider calls use httpx directly, not provider SDKs.
 
 ## Consequences
 

@@ -170,7 +170,7 @@ Postgres is not on the list: it is off the hot path.
 
 ## 5. Not built yet
 
-- **Blocked topics by meaning** (topics are matched as words and phrases).
+- **Blocked topics by meaning**: measured and left out, because it refused normal questions. Topics are matched as words and phrases.
 - **Admin users and roles**, the **outbox relay**, **Grafana** dashboards, **A/B routing**, the **MCP server**.
 
 The reasons and the steps to close each one are in [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) and [docs/FINAL_DAY_PLAN.md](docs/FINAL_DAY_PLAN.md) §6.

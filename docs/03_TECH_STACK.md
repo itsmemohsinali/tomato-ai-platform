@@ -12,7 +12,7 @@ Versions: use the **latest stable release at project start**, pinned in lockfile
 |---|---|---|
 | Language (backend) | **Python** | 3.13 |
 | Web framework | **FastAPI** on **Uvicorn** (uvloop + httptools) | Pydantic v2 |
-| HTTP client (to providers) | **httpx** (async, HTTP/2) | |
+| HTTP client (to providers) | **httpx** (async, aiohttp transport) | |
 | JSON | **orjson** | |
 | Control-plane DB | **PostgreSQL** | 17 |
 | ORM / migrations | **SQLAlchemy 2.0 (async)** + **asyncpg** + **Alembic** | |
@@ -85,7 +85,7 @@ This table answers "where should this logic live?" before any code is written.
 ### 3.2 httpx
 
 - One `AsyncClient` per provider per process, created at startup, closed at shutdown.
-- `http2=True` where the provider supports it; `Limits(max_connections, max_keepalive_connections)` per provider; explicit `Timeout(connect, read, write, pool)`.
+- The aiohttp transport (`httpx-aiohttp`) carries the calls: httpx's own pool checks every open connection on every call, which cost a third of the gateway's CPU at 50 streams. `Limits(max_connections)` per provider; explicit `Timeout(connect, read, write)`, where connect includes the wait for a free connection.
 - We do **not** use provider SDKs inside the gateway: direct HTTP gives exact control over streaming, timeouts, cancellation and error classification, and avoids SDK retry logic stacking on ours.
 
 ### 3.3 PostgreSQL 17 + SQLAlchemy 2.0 + Alembic

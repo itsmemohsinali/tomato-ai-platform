@@ -4,7 +4,7 @@ The complete reference: setup, every feature with its commands and API calls, re
 
 An internal AI platform for Tomato's product teams: one OpenAI-compatible LLM gateway in front of several providers, with routing and fallbacks, budgets, caching, guardrails, a prompt registry, evals and tracing.
 
-> **Status:** every required part is built and tested, except the meaning-based half of blocked topics (M5b, [open question 7](OPEN_QUESTIONS.md)). Built: M1, M2, M3, M4, M5a, M6, M7, M8 and the good-to-haves G1 (Admin UI), G2 (load test) and G3 (shadow traffic). Everything here runs on **mock providers**: numbers that need real models, real Redis 8 or a deployed stack are marked, and the steps to get them are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) items 8–12.
+> **Status:** every required part is built and tested, except the meaning-based half of blocked topics (M5b), which was measured and left out ([open question 7](OPEN_QUESTIONS.md)). Built: M1, M2, M3, M4, M5a, M6, M7, M8 and the good-to-haves G1 (Admin UI), G2 (load test) and G3 (shadow traffic). Everything here runs on **mock providers**: numbers that need real models, real Redis 8 or a deployed stack are marked, and the steps to get them are in [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) items 8–12.
 
 ## What is built
 
@@ -14,12 +14,12 @@ An internal AI platform for Tomato's product teams: one OpenAI-compatible LLM ga
 | M2 Routing and resilience (policies, fallback, retries, circuit breaker, chaos header) | ✅ | [Routes and resilience](#routes-and-resilience) |
 | M3 Budgets and rate limits | ✅ | [Budgets and rate limits](#budgets-and-rate-limits) |
 | M4 Semantic cache | ✅ exact and meaning match | [Response cache](#response-cache) |
-| M5 Guardrails | 🟡 PII, keyword topics, JSON repair built (M5a); topics by meaning (M5b) not built | [Guardrails](#guardrails) |
+| M5 Guardrails | 🟡 PII, keyword topics, JSON repair built (M5a); topics by meaning (M5b) measured and left out | [Guardrails](#guardrails) |
 | M6 Prompt registry and evals | ✅ | [Prompts](#prompts), [Evals](#evals) |
 | M7 Observability (async traces, dashboard) | ✅ (Grafana cut for time) | [Traces](#traces), [Dashboard](#dashboard-and-trace-views) |
 | M8 Refund agent | ✅ | [Refund agent](#refund-agent-reference-app) |
 | G1 Admin UI | ✅ | [Admin UI](#admin-ui) |
-| G2 Load test | ✅ script and metric; locally the 50 ms target is met at 1 stream, not at 50 (one Windows process) | [Load test](#load-test-gateway-overhead) |
+| G2 Load test | ✅ scripts and metric; locally under 50 ms for 50 users at a normal pace, not for 50 non-stop streams | [Load test](#load-test-gateway-overhead) |
 | G3 Shadow traffic | ✅ | [Shadow traffic](#shadow-traffic) |
 
 ```mermaid
@@ -70,7 +70,7 @@ services/mock_provider/  dev/test only: fake OpenAI + Anthropic APIs with progra
 apps/refund_agent/       reference app: refund agent over its own orders DB, LLM calls only via the gateway
 apps/admin-ui/           Admin UI: Next.js + TypeScript + Tailwind + Recharts
 infra/                   docker compose (+ test overlay), Dockerfile, Caddy, Redis config, ClickHouse schema, seeds
-tools/loadtest/          streaming load script for the gateway-overhead measurement (G2)
+tools/loadtest/          load scripts: gateway overhead (G2), pages and read APIs
 tests/e2e/               checks against the running compose stack
 ```
 
@@ -208,7 +208,7 @@ The cache lives in its own Redis (`TOMATO_REDIS_CACHE_URL`), which evicts old en
 
 **Personal data never reaches a provider.** Phone numbers (India), emails, Aadhaar numbers (checksum-verified) and PAN numbers are replaced with placeholders such as `[PHONE_1]` before the request is sent, cached, traced or logged. The same number gets the same placeholder throughout a conversation. Placeholders are never turned back into the real values, so "repeat my phone number" gets `[PHONE_1]` back ([ADR-0007](adr/0007-pii-placeholders-are-never-restored.md)). A route can refuse such requests instead (`400 pii_detected`). Every service's logs run the same redaction.
 
-**Blocked topics.** A team's blocked topics are refused with `400 blocked_topic` before any cost: whole words and phrases, any case, simple plurals, in the customer's messages (not the team's own system prompt). Topics asked in other words are not caught yet (that is M5b).
+**Blocked topics.** A team's blocked topics are refused with `400 blocked_topic` before any cost: whole words and phrases, any case, simple plurals, in the customer's messages (not the team's own system prompt). Topics asked in other words are not caught; add related words such as `vote` or `election` to the list.
 
 **JSON answers are checked.** With `response_format` `json_schema` (or `json_object`), the answer is checked before it is sent. A broken answer gets one automatic repair call; `X-Tomato-Schema` says `valid` or `repaired`. Still broken → `422 schema_validation_failed` with the errors. Both calls are billed, and the returned `usage` is their sum. A streamed JSON request gets the checked answer replayed as a stream. A broken schema is refused with `400` before any call.
 
@@ -329,21 +329,44 @@ uv run python tools/loadtest/stream_load.py --api-key "$KEY" --mock-url http://1
   --concurrency 50 --duration-s 60   # gateway on :8002, metrics on :9101 (the defaults)
 ```
 
-**Local results. These are not production numbers.** Windows 11, AMD Ryzen (family 23 model 96), 12 logical CPUs, Python 3.13. Everything on one machine: **one** gateway process (uvicorn, default Windows event loop, no uvloop), the mock providers, the control plane and trace worker, the load script, and **the stand-in Redis (fakeredis, single-threaded Python), not Redis 8**.
+Useful options: several addresses after `--gateway-url` and `--metrics-url` (one per gateway process), `--pause-ms` (average wait between a client's requests), `--answer-words` (long answers at a real model's speed), `--brief` (one line).
 
-| Concurrent streams | Run | Requests | Throughput | Errors | Overhead p50 | p95 | p99 | Cross-check p50 / p95 / p99 |
-|---|---|---|---|---|---|---|---|---|
-| 1 | 30 s | 136 | 4.5 req/s | 0 | 7.2 ms | 15.3 ms | 36.4 ms | 20.8 / 30.5 / 53.6 ms |
-| 10 | 30 s | 1,074 | 35.5 req/s | 0 | 31.8 ms | 97.2 ms | 329 ms | 57.5 / 172 / 443 ms |
-| 25 | 30 s | 923 | 30.2 req/s | 0 | 156 ms | 930 ms | > 1 s | 230 / 1,666 / 7,770 ms |
-| **50** | **60 s** | **2,978** | **49.2 req/s** | **0** | **185 ms** | **769 ms** | **991 ms** | 562 / 2,099 / 3,708 ms |
+**On the server:** `bash infra/loadtest.sh` builds a temporary copy of the stack (its own Compose project, network and volumes, fake providers, two gateways, real Redis), measures it and removes it. A live stack on the same machine is not touched, but shares the CPU for about two minutes.
+
+**Local results (2026-12-27). These are not production numbers.** Windows 11, AMD Ryzen, 12 logical CPUs, Python 3.13, no uvloop. Everything on one machine, with **the stand-in Redis (fakeredis, single-threaded Python), not Redis 8**.
+
+| Load on two gateways | Throughput | Errors | Overhead p50 | p95 | p99 |
+|---|---|---|---|---|---|
+| **50 users, about 1 s between questions** | 37 req/s | 0 | 8.8 ms | **19.8 ms** | 31.8 ms |
+| **60 users reading 200-word answers** (about 50 streams open at once) | 6.4 req/s | 0 | 8.6 ms | **28.2 ms** | 47.7 ms |
+| 1 stream, no pause | 4.5 req/s | 0 | 7.2 ms | 13.0 ms | 16.6 ms |
+| 10 streams, no pause | 40 req/s | 0 | 26 ms | 49.1 ms | 81 ms |
+| 25 streams, no pause | 80 req/s | 0 | 55 ms | 197 ms | 245 ms |
+| 50 streams, no pause | 117 req/s | 0 | 91 ms | **249 ms** | 844 ms |
 
 What this shows:
-- **One stream: p95 15 ms**, the architecture's realistic target. The gateway's own work per request is small.
-- **50 streams: p95 769 ms, which misses the brief's 50 ms.** One gateway process tops out at about 35–50 requests a second on this machine (it used one full CPU core), so requests queue behind each other. That waiting is gateway time, so it is counted as overhead. 50 clients with no pause between requests ask for about 250 requests a second.
-- No errors at any level: under overload, requests got slower; none failed.
-- A profile under load (cProfile) points at the HTTP client's connection pool: on every provider call, httpx/httpcore checks each pooled connection for readiness with a `select` system call. Next come Windows socket overhead and the round trips to the stand-in Redis.
-- The deployed setup is different: Linux, uvloop and httptools (the Docker image), real Redis 8, and as many gateway replicas as the load needs (the gateway is stateless). The rerun there is OPEN_QUESTIONS item 9; it replaces this table.
+- **Normal use meets the target.** 50 users who pause about a second between questions, or about 50 long answers streaming at once, stay under 50 ms at p95.
+- **50 clients that never pause miss it here** (p95 249 ms). They ask for about 250 requests a second. The stand-in Redis was 88% busy with two gateways, so it limits this case; `infra/loadtest.sh` gives the figure with real Redis.
+- No request failed at any level.
+
+What the load test found, and the fix:
+
+| Found | Fix | Before → after |
+|---|---|---|
+| A third of the gateway's CPU went into httpx's connection pool, which checks every open connection on every call | Provider calls use the aiohttp transport under the same httpx client. It speaks HTTP/1.1, not HTTP/2 | One gateway at 50 non-stop streams: about 80 → 120–150 req/s |
+| Under a burst, traces were lost: the background write gave up after 50 ms | It waits up to 2 s; the caller never waits for it | 4,688 traces stored for 4,861 requests → 4,027 for 4,027 |
+
+### Load test (pages and read APIs)
+
+`tools/loadtest/read_load.py` opens a list of paths with N readers. It was run on 527,000 traces over about 50 days, 1,512 teams and 50,000 audit entries:
+
+| Load | Result |
+|---|---|
+| 10 non-stop readers on 20 control plane paths | No failures. Lists and details: p95 73–146 ms. Dashboard and trace list: 60–155 ms with one reader, about 1 s with ten |
+| 10 non-stop readers on 12 Admin UI pages | No failures. Most pages p95 130–250 ms; dashboard and trace list under 900 ms |
+| Everything together: 50 chat users (40 req/s), 3 non-stop Admin UI readers, trace writing | No failures; gateway overhead p95 33 ms |
+
+The dashboard and trace figures with ten readers are pessimistic: the ClickHouse stand-in (chDB) answers one query at a time, a ClickHouse server answers many.
 
 ## Admin UI
 
@@ -426,9 +449,9 @@ Eval run from that live check (`refund-decision`, 30 cases, **mock providers**; 
 ## Known limitations
 
 - **Mock providers only.** No real provider key has been used. Eval accuracy, agent behaviour and shadow agreement on mocks prove the plumbing, not quality ([open question 8](OPEN_QUESTIONS.md)).
-- **Blocked topics by meaning (M5b)** are not built: a topic asked in other words is not caught (question 7). The embedding server they need now runs for the cache.
+- **Blocked topics by meaning (M5b)** were measured and left out: the model refused normal questions such as "Do you sell non alcoholic drinks?" for `alcohol` (question 7).
 - **Config push between running gateways** needs real Redis pub/sub. Locally a promote reaches a gateway that has not cached the team at once; an already-warm gateway gets it after a restart or `project-all` (question 9).
-- **Load target:** p95 overhead is 15 ms at 1 stream, 97 ms at 10 and 769 ms at 50 streams on one local Windows process. The rerun on Linux with real Redis and more replicas is question 9.
+- **Load target:** p95 overhead is under 50 ms for 50 users at a normal pace, and 249 ms for 50 streams that never pause, on two local Windows processes with the stand-in Redis. `infra/loadtest.sh` on the server gives the figure with real Redis.
 - **Not deployed yet:** no live URL, the compose end-to-end suites have not run, and the security scans are not done (questions 6 and 12).
 - **Cut for time:** admin users and roles (one admin token instead), the outbox relay, the judge and embedding eval scorers, Grafana dashboards, a prompt diff view, A/B routing, the MCP server, the Postman collection and the JWKS endpoint. The list with what happens instead is in [FINAL_DAY_PLAN.md §6](FINAL_DAY_PLAN.md).
 - Gemini is listed as a provider but has no key yet (question 1).

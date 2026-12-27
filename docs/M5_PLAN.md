@@ -294,6 +294,18 @@ Built together with M4b, after [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) item 5 is 
 - the gateway compares them with the M4b embedding of the last user message;
 - the threshold is calibrated with English and Hindi pairs, and a TEI outage falls back to keywords.
 
+**Result (2026-12-27): measured, not built.** The real model (`multilingual-e5-small`) was tested before writing any code.
+
+- Similarity to the topic alone does not work: with the limit set on known topics, new topics caught 9 of 18 and refused 4 of 19 normal questions.
+- The best method compares the question with the topic *and* with everyday subjects (orders, support, cooking, payments), and refuses it when the topic is clearly closer. The limit was fixed on 8 topics, then used once on 8 other topics and new questions:
+
+| Unseen topics and questions | Result |
+|---|---|
+| Reworded blocked questions caught | 20 of 29 |
+| Normal questions refused for at least one of the 8 topics | 4 of 40 |
+
+"Do you sell non alcoholic drinks?" was refused for `alcohol` with a higher score than most real matches, and "Is the item in stock?" for `stock market tips`. No limit separates these. Refusing a customer's normal question is worse than missing a reworded topic, so only the keyword layer is used.
+
 ---
 
 ## 5. Files touched

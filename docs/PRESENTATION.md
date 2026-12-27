@@ -76,11 +76,11 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 
 | | |
 |---|---|
-| Automated tests | **1039 pass** against real Postgres, the stand-in Redis and the ClickHouse engine; 1 known failure needs real Redis pub/sub |
+| Automated tests | **1046 pass** against real Postgres, the stand-in Redis and the ClickHouse engine; 1 known failure needs real Redis pub/sub |
 | Static checks | ruff + `mypy --strict` clean; UI typecheck, lint and build clean |
 | Live check | **84/84** with every service running: grader contract on two replicas, prompts, evals, agent, dashboard, UI, shadow, load; no PII in any log |
 | Eval (mock providers) | `refund-decision` v2 100% vs v1 60%, on both models; Haiku costs about a third of gpt-4.1-mini |
-| Load (local) | p95 overhead 15 ms at 1 stream; 769 ms at 50 on one Windows process (target missed here, rerun on Linux pending) |
+| Load (local) | p95 overhead 20 ms for 50 users at a normal pace; 249 ms for 50 non-stop streams (target missed here, server run pending) |
 
 > "These numbers come from mock providers and one laptop. I'll show you which ones those are, and what it takes to get the real ones."
 
@@ -115,8 +115,8 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 
 1. Deploy with compose on a VM, run the end-to-end and chaos suites against the live URL.
 2. Real keys: the real eval report, agent runs, one live cross-provider fallback.
-3. Rerun the load test on Linux with real Redis; add replicas until p95 at 50 streams is under 50 ms.
-4. Blocked topics by meaning (M5b), on the embedding server the cache already uses.
+3. Run the load test on the server with real Redis (`infra/loadtest.sh`); add replicas until p95 at 50 non-stop streams is under 50 ms.
+4. Blocked topics judged by a small LLM: embeddings were measured and refused normal questions (M5b).
 5. Then: Redis Cluster by team and provider key pooling, the two things that break first at 10x.
 
 ## Questions (remaining time)

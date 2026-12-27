@@ -128,7 +128,7 @@ d. **JSON repair:** the same call with `response_format` (json_schema) and `[moc
 
 Open the README section **Load test: gateway overhead**.
 
-> "The gateway measures its own overhead: time to first byte minus time spent waiting on providers. On one Windows process with a Python stand-in for Redis, p95 is 15 ms at one stream but 769 ms at 50, because that single process saturates at about 50 requests a second. That misses the 50 ms target here, and I'm saying so. The deployed setup is Linux with uvloop, real Redis and several replicas; the rerun there is the first thing on the list."
+> "The gateway measures its own overhead: time to first byte minus time spent waiting on providers. On a Windows machine with a Python stand-in for Redis, 50 users at a normal pace see p95 20 ms. 50 clients that never pause see 249 ms, which misses the 50 ms target here, and I'm saying so. The load test also found two real faults, a slow connection pool and lost traces, and both are fixed. One command, `infra/loadtest.sh`, repeats it on the server with real Redis."
 
 ## 9:00 — Shadow report (45 s)
 
@@ -139,7 +139,7 @@ Open the README section **Load test: gateway overhead**.
 
 ## 9:45 — Close (15 s)
 
-> "Everything you saw is tested: 1039 automated tests against real Postgres, and a live check of 84 points across all services. What still needs real infrastructure is written down, with the exact steps, in the open questions."
+> "Everything you saw is tested: 1046 automated tests against real Postgres, and a live check of 84 points across all services. What still needs real infrastructure is written down, with the exact steps, in the open questions."
 
 ---
 

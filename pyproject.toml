@@ -10,6 +10,7 @@ dependencies = [
     "tomato-mock-provider",
     "tomato-workers",
     "tomato-refund-agent",
+    "tomato-mcp-server",
 ]
 
 [tool.uv]
@@ -27,6 +28,7 @@ tomato-control-plane = { workspace = true }
 tomato-mock-provider = { workspace = true }
 tomato-workers = { workspace = true }
 tomato-refund-agent = { workspace = true }
+tomato-mcp-server = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -60,7 +62,7 @@ select = [
 "**/migrations/**" = ["N999"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["tomato_common", "tomato_gateway", "tomato_control", "tomato_mock_provider", "tomato_workers", "tomato_refund_agent"]
+known-first-party = ["tomato_common", "tomato_gateway", "tomato_control", "tomato_mock_provider", "tomato_workers", "tomato_refund_agent", "tomato_mcp"]
 
 [tool.mypy]
 python_version = "3.13"

@@ -109,10 +109,11 @@ Plus an **Admin UI**, a **load test** for gateway overhead and **shadow traffic*
 | M5 | PII redaction, blocked topics, JSON-schema validation with one repair | ✅ Built and tested |
 | M6 | Prompt registry, eval datasets, v1 vs v2 × 2 models, promote without deploy | ✅ Built and tested |
 | M7 | Trace per request, dashboard with p50/p95, error rate, spend by team | ✅ Built and tested |
-| M8 | Refund agent with tools through the gateway, traces visible | ✅ Built and tested |
+| M8 | Refund agent with tools through the gateway, traces visible | ✅ Live, answering with real Gemini |
 | G1 | Admin UI for teams, keys, budgets and policies | ✅ Built and tested |
 | G2 | Load test, 50 streams, gateway overhead | ✅ Met on the server: p95 35 ms at 50 streams |
 | G3 | Shadow traffic with a comparison report | ✅ Built and tested |
+| Bonus | MCP server over the platform (7 read-only tools) | ✅ Live: [connect to it](#live-demo) |
 
 Every item, with commands and API calls, is in the **[full guide](docs/GUIDE.md)**.
 
@@ -156,6 +157,14 @@ The services, the data model and the trade-offs are in **[ARCHITECTURE.md](ARCHI
 curl -s -X POST https://tomato.179.198.193.246.sslip.io/api/eval/team \
   -H 'content-type: application/json' -d '{}'
 # then: base_url=https://tomato.179.198.193.246.sslip.io/v1  api_key=<the key above>
+```
+
+- **Refund agent:** open **Agent chat** in the Admin UI, pick a customer and ask about an order. Try CUST-02 and "Where is my order TMT-2007?".
+- **MCP server:** ask "which team spent the most yesterday?" from an AI app. The token below is a public demo token: it only reads this demo's reports and can't change anything.
+
+```bash
+claude mcp add --transport http tomato https://tomato.179.198.193.246.sslip.io/mcp \
+  --header "Authorization: Bearer f0a3ba32abc7af077bafcf22d3ee3934b1436087bf06db6c97b37a476b122d6c"
 ```
 
 ### Run it yourself
@@ -246,11 +255,28 @@ docs/                    problem statement, architecture, plans, guide, decision
 
 ---
 
+## AI usage log
+
+AI tools were allowed for this project, and Claude Code (Anthropic) was used throughout.
+
+| Area | How AI was used |
+|---|---|
+| Planning | Drafted the architecture, the plan and the decision records from the brief |
+| Code | Wrote code for the services, the Admin UI and the infrastructure scripts |
+| Tests | Wrote and ran the tests, the load test and the live checks |
+| Debugging | Found and fixed faults, such as fallback when a provider account has no credit |
+| Documents | Wrote the README, the guide and the other documents |
+
+The author set the requirements and priorities, made the product and design decisions, and ran the deployment and the server tests.
+
+---
+
 ## Known limitations
 
 - The cache prefers a miss to a wrong answer: a question reworded with other key words ("delete" for "remove") asks the provider again.
 - Blocked topics are matched as words and phrases. Matching them by meaning was measured and left out: it refused normal questions ([result](docs/M5_PLAN.md)).
 - The dashboard, teams and traces on the live site are sample data.
+- On the live site Gemini answers. The Anthropic key is set, but its account has no credit yet, so a request fails there while Gemini is down. Fallback between providers is covered by the tests.
 - The load test, the end-to-end tests and the eval results use fake AI providers. They prove that the platform works, not how good a real model's answers are.
 - The load target is met on the Linux server (p95 35 ms at 50 streams), but not with a single gateway process on Windows.
 - Admin users and roles are simplified to one admin login (username and password) that unlocks one admin token. The outbox relay, Grafana dashboards and A/B routing are not built.

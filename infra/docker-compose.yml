@@ -68,6 +68,30 @@ services:
       timeout: 3s
       retries: 10
 
+  # Turns questions into vectors for the cache's meaning layer. Reachable by the gateway only.
+  # The first start downloads the model (about 490 MB) into the volume; until it is ready, and
+  # whenever it is down, the cache matches word for word.
+  embeddings:
+    mem_limit: 1536m
+    cpus: 1.5
+    restart: unless-stopped
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
+    command:
+      - --json-output
+      - --port=80
+      - --model-id=intfloat/multilingual-e5-small
+      - --revision=614241f622f53c4eeff9890bdc4f31cfecc418b3
+      # Questions are short; the default would reserve memory for batches of 16,384 tokens.
+      - --max-batch-tokens=2048
+    volumes:
+      - embeddings-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 180s
+
   clickhouse:
     mem_limit: 2560m
     restart: unless-stopped
@@ -157,6 +181,8 @@ services:
     environment:
       TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0
       TOMATO_REDIS_CACHE_URL: redis://redis-cache:6379/0
+      # Not in depends_on: without it the cache still matches word for word.
+      TOMATO_TEI_URL: http://embeddings:80
       TOMATO_METRICS_PORT: "9100"
     restart: unless-stopped
     deploy:
@@ -323,4 +349,5 @@ volumes:
   postgres-data:
   redis-state-data:
   clickhouse-data:
+  embeddings-data:
   caddy-data:

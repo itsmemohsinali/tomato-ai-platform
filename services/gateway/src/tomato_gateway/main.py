@@ -17,6 +17,7 @@ from tomato_gateway.background import BackgroundTasks
 from tomato_gateway.breaker import CircuitBreakerClient
 from tomato_gateway.cache import ResponseCache
 from tomato_gateway.config_store import ConfigStore
+from tomato_gateway.embeddings import EmbeddingClient
 from tomato_gateway.errors import register_error_handlers
 from tomato_gateway.internal_api import internal_router
 from tomato_gateway.limits import LimitsClient
@@ -61,6 +62,11 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     if cache_redis is None:
         logger.warning("response_cache_disabled", detail="TOMATO_REDIS_CACHE_URL is not set")
+    embeddings = (
+        EmbeddingClient(settings.tei_url) if cache_redis is not None and settings.tei_url else None
+    )
+    if embeddings is None:
+        logger.warning("semantic_cache_disabled", detail="TOMATO_TEI_URL is not set")
     metrics = start_http_server(settings.metrics_port) if settings.metrics_port else None
     app.state.gateway = Gateway(
         settings=settings,
@@ -98,6 +104,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 background,
                 timeout_s=settings.redis_cache_timeout_s,
                 max_entry_bytes=settings.cache_max_entry_bytes,
+                embeddings=embeddings,
+                embed_timeout_s=settings.tei_timeout_s,
             )
             if cache_redis is not None
             else None
@@ -116,6 +124,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         await redis.aclose()
         if cache_redis is not None:
             await cache_redis.aclose()
+        if embeddings is not None:
+            await embeddings.aclose()
         if metrics is not None:
             server, _ = metrics
             # shutdown() blocks until the server's loop notices, so it runs off the event loop.

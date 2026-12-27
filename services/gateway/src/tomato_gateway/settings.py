@@ -66,6 +66,10 @@ class GatewaySettings(BaseSettings):
     # A cache lookup that takes longer than this is a miss; the provider is faster to ask.
     redis_cache_timeout_s: float = Field(default=0.05, gt=0)
     cache_max_entry_bytes: int = Field(default=256 * 1024, gt=0)
+    # The embedding server of the cache's meaning layer; unset leaves exact matches only.
+    tei_url: str | None = None
+    # Spent only when a likely answer is cached: still far less than asking a provider.
+    tei_timeout_s: float = Field(default=0.2, gt=0)
 
     # Internal Prometheus port, never routed by Caddy; unset means no metrics server.
     metrics_port: int | None = Field(default=None, ge=1, le=65_535)

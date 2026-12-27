@@ -1,9 +1,10 @@
-"""Which requests may use the response cache, the key an answer is kept under, and which
+"""Which requests may use the response cache, the keys an answer is kept under, and which
 answers are good enough to keep. Pure logic: the cache store itself is in `cache.py`."""
 
 import hashlib
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final, Self
 
@@ -12,7 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from tomato_common.projection import CachePolicy, DeploymentConfig, RoutePolicy
 from tomato_gateway.accounting import MeteredUsage
-from tomato_gateway.schemas import ChatCompletionRequest, TokenUsage
+from tomato_gateway.question_words import telling_words
+from tomato_gateway.schemas import ChatCompletionRequest, ChatMessage, TokenUsage
 
 CACHE_HEADER = "X-Tomato-Cache"
 CACHE_CONTROL_HEADER = "X-Tomato-Cache-Control"
@@ -81,6 +83,30 @@ def bypass_reason(
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class Question:
+    """The last user message, as the meaning layer looks it up."""
+
+    key: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class CacheKeys:
+    exact: str
+    # None when this request may only be matched word for word.
+    question: Question | None = None
+
+
+def cache_keys(
+    team_id: str, route: str, policy: RoutePolicy, request: ChatCompletionRequest
+) -> CacheKeys:
+    return CacheKeys(
+        exact=exact_key(team_id, route, policy, request),
+        question=(_question(team_id, route, policy, request) if policy.cache.semantic else None),
+    )
+
+
 def exact_key(team_id: str, route: str, policy: RoutePolicy, request: ChatCompletionRequest) -> str:
     """Key of the answer to exactly this request of this team.
 
@@ -89,15 +115,44 @@ def exact_key(team_id: str, route: str, policy: RoutePolicy, request: ChatComple
     fields are included: changing a route's models stops serving the old models' answers.
     `stream` is left out, so a streamed and a non-streamed call share one entry.
     """
-    canonical = {
+    return f"cache:x:{{{team_id}}}:{_digest(_canonical(route, policy, request))}"
+
+
+def _question(
+    team_id: str, route: str, policy: RoutePolicy, request: ChatCompletionRequest
+) -> Question | None:
+    """The request's last message under a key that ignores its filler words.
+
+    Everything else the exact key covers is in this key too, so the same question under another
+    system prompt, after other turns, on another route or for another team is another key.
+    """
+    last = request.messages[-1]
+    text = _message_text(last)
+    if last.role != "user" or (words := telling_words(text)) is None:
+        return None
+    canonical = _canonical(route, policy, request)
+    canonical["request"]["messages"][-1]["content"] = words
+    return Question(f"cache:m:{{{team_id}}}:{_digest(canonical)}", text)
+
+
+def _message_text(message: ChatMessage) -> str:
+    if isinstance(message.content, list):
+        return "\n".join(str(part.get("text", "")) for part in message.content)
+    return message.content or ""
+
+
+def _canonical(route: str, policy: RoutePolicy, request: ChatCompletionRequest) -> dict[str, Any]:
+    return {
         "route": route,
         "routing": policy.model_dump(mode="json", include=set(_ROUTING_FIELDS)),
         "request": request.model_dump(
             mode="json", exclude_none=True, exclude={"stream", "stream_options"}
         ),
     }
-    digest = hashlib.sha256(orjson.dumps(canonical, option=orjson.OPT_SORT_KEYS)).hexdigest()
-    return f"cache:x:{{{team_id}}}:{digest}"
+
+
+def _digest(canonical: dict[str, Any]) -> str:
+    return hashlib.sha256(orjson.dumps(canonical, option=orjson.OPT_SORT_KEYS)).hexdigest()
 
 
 class CachedAnswer(BaseModel):

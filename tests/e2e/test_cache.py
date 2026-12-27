@@ -1,4 +1,4 @@
-"""M4a "done when" checks for the exact response cache against the running stack.
+"""M4 "done when" checks for the response cache against the running stack.
 
 Run:  TOMATO_E2E_BASE_URL=http://localhost \
       TOMATO_E2E_CLICKHOUSE_URL=http://tomato:<CLICKHOUSE_PASSWORD>@localhost:8124/tomato \
@@ -109,6 +109,22 @@ async def test_another_order_number_is_not_served_the_cached_answer(
     )
 
     assert other.headers["x-tomato-cache"] == "miss"
+
+
+async def test_reworded_question_is_served_and_a_look_alike_is_not(http: httpx.AsyncClient) -> None:
+    _, headers = await _team(http)
+    _, other_team = await _team(http)
+    reworded = [{"role": "user", "content": "Can you tell me where order 4521 is?"}]
+    look_alike = [{"role": "user", "content": "Can you tell me where order 4512 is?"}]
+    await _chat(http, headers)
+
+    # `no-cache` would hide the hit, and a plain miss would store the reworded question itself,
+    # so wait for the background write once instead of repeating.
+    await asyncio.sleep(CACHE_WAIT_S)
+
+    assert (await _chat(http, headers, messages=look_alike)).headers["x-tomato-cache"] == "miss"
+    assert (await _chat(http, other_team, messages=reworded)).headers["x-tomato-cache"] == "miss"
+    assert (await _chat(http, headers, messages=reworded)).headers["x-tomato-cache"] == "semantic"
 
 
 async def test_cache_hits_show_in_traces_and_the_minute_rollup(

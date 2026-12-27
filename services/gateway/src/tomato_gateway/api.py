@@ -27,19 +27,19 @@ from tomato_common.projection import (
     TeamConfig,
 )
 from tomato_common.shadow import MAX_SHADOW_EVENT_BYTES
-from tomato_common.traces import CacheStatus, SchemaResult
+from tomato_common.traces import SchemaResult
 from tomato_gateway.accounting import Estimate, cap_output_tokens, estimate_request, sum_usage
 from tomato_gateway.attempts import AttemptRunner, Served
 from tomato_gateway.auth import Authenticator, Caller
 from tomato_gateway.background import BackgroundTasks
 from tomato_gateway.breaker import CircuitBreakerClient, HealthSnapshot
-from tomato_gateway.cache import ResponseCache
+from tomato_gateway.cache import CacheHit, ResponseCache
 from tomato_gateway.cache_rules import (
     CACHE_CONTROL_HEADER,
     CACHE_HEADER,
-    CachedAnswer,
+    CacheKeys,
     bypass_reason,
-    exact_key,
+    cache_keys,
     wants_no_cache,
 )
 from tomato_gateway.chaos import CHAOS_HEADER, parse_chaos
@@ -190,8 +190,8 @@ async def _serve_chat(
         if gateway.settings.test_hooks_enabled
         else frozenset()
     )
-    cache_key = _cache_key(gateway, request.headers, caller, route, policy, chat_request, chaos)
-    if cache_key is None and gateway.cache is not None:
+    keys = _cache_keys(gateway, request.headers, caller, route, policy, chat_request, chaos)
+    if keys is None and gateway.cache is not None:
         ledger.cache_bypassed()
     providers_by_name = {provider.name: provider for provider in catalog.providers}
 
@@ -207,11 +207,11 @@ async def _serve_chat(
     if not eligible:
         raise AllProvidersUnavailableError("No configured model can serve this request.")
 
-    # The exact lookup runs alongside admission, so a miss adds no round trip. Admission still
+    # The lookup runs alongside admission, so a miss adds no round trip. Admission still
     # decides first: a refused request is refused even when its answer is cached.
     lookup = (
-        asyncio.ensure_future(gateway.cache.get_exact(caller.team.team_id, cache_key))
-        if gateway.cache is not None and cache_key is not None
+        asyncio.ensure_future(gateway.cache.find(caller.team.team_id, keys, policy.cache.threshold))
+        if gateway.cache is not None and keys is not None
         else None
     )
     estimate = estimate_request(chat_request, eligible)
@@ -225,16 +225,16 @@ async def _serve_chat(
             lookup.cancel()
         raise
     ledger.admitted(admission)
-    if lookup is not None and (cached := await lookup) is not None:
-        return _serve_from_cache(cached, chat_request, ledger, admission)
+    if lookup is not None and (hit := await lookup) is not None:
+        return _serve_from_cache(hit, chat_request, ledger, admission)
     recorder = (
         ledger.keep_answer(
             gateway.cache,
-            cache_key,
+            keys,
             policy.cache.ttl_s,
             gateway.settings.cache_max_entry_bytes,
         )
-        if gateway.cache is not None and cache_key is not None
+        if gateway.cache is not None and keys is not None
         else None
     )
     # A cache hit returned above and is never shadowed: it made no provider call to compare.
@@ -423,7 +423,7 @@ def _schema_failed(
     ) from cause
 
 
-def _cache_key(
+def _cache_keys(
     gateway: Gateway,
     headers: Headers,
     caller: Caller,
@@ -431,8 +431,8 @@ def _cache_key(
     policy: RoutePolicy,
     chat_request: ChatCompletionRequest,
     chaos: frozenset[str],
-) -> str | None:
-    """The exact-cache key when this request may use the cache, else None."""
+) -> CacheKeys | None:
+    """The keys of this request's answer when it may use the cache, else None."""
     if gateway.cache is None:
         return None
     reason = bypass_reason(
@@ -445,22 +445,23 @@ def _cache_key(
         gateway.cache.count_bypass(caller.team.team_id)
         logger.debug("cache_bypassed", reason=reason)
         return None
-    return exact_key(caller.team.team_id, route, policy, chat_request)
+    return cache_keys(caller.team.team_id, route, policy, chat_request)
 
 
 def _serve_from_cache(
-    answer: CachedAnswer,
+    hit: CacheHit,
     chat_request: ChatCompletionRequest,
     ledger: RequestLedger,
     admission: Admission,
 ) -> Response:
     """A cache hit: no provider is called, and the team pays nothing for it."""
-    ledger.served_from_cache(answer)
+    ledger.served_from_cache(hit)
+    answer = hit.answer
     completion_id = f"chatcmpl-{ledger.trace_id}"
     created = int(time.time())
     headers = {
         TRACE_ID_HEADER: ledger.trace_id,
-        CACHE_HEADER: CacheStatus.EXACT,
+        CACHE_HEADER: hit.status,
         "X-Tomato-Attempts": "0",
         **rate_limit_headers(admission),
     }

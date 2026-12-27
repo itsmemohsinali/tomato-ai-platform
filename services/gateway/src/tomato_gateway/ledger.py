@@ -15,8 +15,8 @@ from tomato_gateway.accounting import UsageMeter, combine_metered
 from tomato_gateway.attempts import AttemptRecord
 from tomato_gateway.auth import Caller
 from tomato_gateway.background import BackgroundTasks
-from tomato_gateway.cache import ResponseCache
-from tomato_gateway.cache_rules import AnswerRecorder, CachedAnswer
+from tomato_gateway.cache import CacheHit, ResponseCache
+from tomato_gateway.cache_rules import AnswerRecorder, CacheKeys
 from tomato_gateway.limits import Admission, LimitsClient
 from tomato_gateway.prompts import PromptUse
 from tomato_gateway.schemas import ChatCompletionRequest
@@ -29,7 +29,7 @@ logger = structlog.get_logger(__name__)
 @dataclass(frozen=True, slots=True)
 class _CacheWrite:
     cache: ResponseCache
-    key: str
+    keys: CacheKeys
     ttl_s: int
     recorder: AnswerRecorder
 
@@ -83,6 +83,7 @@ class RequestLedger:
         self._interruption = ""
         self._cache_status = CacheStatus.MISS
         self._saved_micro_inr = 0
+        self._cache_similarity: float | None = None
         self._cache_write: _CacheWrite | None = None
         self._shadow: _ShadowCopy | None = None
         self._pii_counts: dict[str, int] = {}
@@ -124,9 +125,10 @@ class RequestLedger:
     def cache_bypassed(self) -> None:
         self._cache_status = CacheStatus.BYPASS
 
-    def served_from_cache(self, answer: CachedAnswer) -> None:
-        self._cache_status = CacheStatus.EXACT
-        self._saved_micro_inr = answer.cost_micro_inr
+    def served_from_cache(self, hit: CacheHit) -> None:
+        self._cache_status = hit.status
+        self._cache_similarity = hit.similarity
+        self._saved_micro_inr = hit.answer.cost_micro_inr
 
     def pii_redacted(self, counts: Mapping[PiiType, int]) -> None:
         self._pii_counts = {str(pii_type): count for pii_type, count in counts.items()}
@@ -148,11 +150,11 @@ class RequestLedger:
         self._schema_result = result
 
     def keep_answer(
-        self, cache: ResponseCache, key: str, ttl_s: int, max_chars: int
+        self, cache: ResponseCache, keys: CacheKeys, ttl_s: int, max_chars: int
     ) -> AnswerRecorder:
         """Record the answer as it is served; at close it is cached if it turned out good."""
         recorder = AnswerRecorder(max_chars)
-        self._cache_write = _CacheWrite(cache, key, ttl_s, recorder)
+        self._cache_write = _CacheWrite(cache, keys, ttl_s, recorder)
         return recorder
 
     def shadow_to(
@@ -184,7 +186,7 @@ class RequestLedger:
             and not self._interruption
             and (answer := self._cache_write.recorder.answer(served, metered)) is not None
         ):
-            self._cache_write.cache.store(self._cache_write.key, answer, self._cache_write.ttl_s)
+            self._cache_write.cache.store(self._cache_write.keys, answer, self._cache_write.ttl_s)
         event = TraceEvent(
             trace_id=self.trace_id,
             ts=self._started_at,
@@ -212,6 +214,7 @@ class RequestLedger:
             error_code=error_code or self._interruption,
             cache=self._cache_status,
             saved_micro_inr=self._saved_micro_inr,
+            cache_similarity=self._cache_similarity,
             pii_counts=self._pii_counts,
             blocked_topic=self._blocked_topic,
             schema_result=self._schema_result,

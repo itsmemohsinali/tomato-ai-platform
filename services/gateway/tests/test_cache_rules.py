@@ -10,7 +10,9 @@ from tomato_gateway.cache_rules import (
     AnswerRecorder,
     BypassReason,
     CachedAnswer,
+    Question,
     bypass_reason,
+    cache_keys,
     completion_chunks,
     exact_key,
     wants_no_cache,
@@ -431,3 +433,44 @@ def test_completion_with_tool_calls_replays_as_valid_chunks() -> None:
     assert [c.choices[0].finish_reason for c in chunks if c.choices][-1] == "tool_calls"
     assert chunks[-1].usage is not None
     assert chunks[-1].usage.total_tokens == 13
+
+
+def _question(request: ChatCompletionRequest, policy: RoutePolicy | None = None) -> Question | None:
+    return cache_keys("team-1", "default", policy or RoutePolicy(), request).question
+
+
+def test_question_key_ignores_filler_words_but_the_exact_key_does_not(
+    make_request: MakeRequest,
+) -> None:
+    first = make_request(messages=[{"role": "user", "content": "Where is my order?"}])
+    second = make_request(messages=[{"role": "user", "content": "Hi, where's my order now?"}])
+    first_question, second_question = _question(first), _question(second)
+
+    assert first_question is not None
+    assert second_question is not None
+    assert first_question.key == second_question.key
+    assert second_question.text == "Hi, where's my order now?"
+    assert _key(first) != _key(second)
+
+
+def test_question_in_text_parts_is_the_question_in_plain_text(make_request: MakeRequest) -> None:
+    parts = [{"type": "text", "text": "Where is my order?"}]
+
+    assert _question(make_request(messages=[{"role": "user", "content": parts}])) == _question(
+        make_request(messages=[{"role": "user", "content": "Where is my order?"}])
+    )
+
+
+@pytest.mark.parametrize("role", ["system", "assistant"])
+def test_request_not_ending_in_a_user_message_has_no_question(
+    make_request: MakeRequest, role: str
+) -> None:
+    messages = [{"role": "user", "content": "Hi"}, {"role": role, "content": "Where is my order?"}]
+
+    assert _question(make_request(messages=messages)) is None
+
+
+def test_route_without_meaning_match_has_no_question(make_request: MakeRequest) -> None:
+    policy = RoutePolicy(cache=CachePolicy(semantic=False))
+
+    assert _question(make_request(), policy) is None

@@ -59,7 +59,7 @@ export type TraceSummary = {
   prompt_version: number;
 };
 
-export type TracePage = { traces: TraceSummary[]; next_before: string | null };
+export type TracePage = { traces: TraceSummary[]; total: number };
 export type SessionCall = TraceSummary & { attempts: TraceAttempt[] };
 
 export type TraceDetail = SessionCall & {
@@ -130,7 +130,7 @@ export type Team = {
   keys: ApiKey[];
 };
 
-export type TeamPage = { teams: Team[]; next_after: string | null };
+export type TeamPage = { teams: Team[]; total: number };
 export type TeamName = { id: string; name: string };
 
 export type ProviderStatus = "ready" | "no_key" | "paused" | "failing" | "disabled" | "unknown";
@@ -244,7 +244,7 @@ export type EvalItem = {
   results: Record<string, EvalResult>;
 };
 
-export type ItemPage = { items: EvalItem[]; next_after: string | null };
+export type ItemPage = { items: EvalItem[]; total: number };
 
 export type AuditEntry = {
   id: string;
@@ -256,7 +256,7 @@ export type AuditEntry = {
   details: Record<string, unknown>;
 };
 
-export type AuditPage = { entries: AuditEntry[]; next_before: string | null };
+export type AuditPage = { entries: AuditEntry[]; total: number };
 
 export type Customer = { id: string; name: string; city: string };
 

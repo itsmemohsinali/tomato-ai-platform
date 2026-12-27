@@ -1,6 +1,8 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { ButtonLink } from "./button";
+import { formatCount } from "@/lib/format";
 
 /** A column heading; numbers are right-aligned, so their heading is too. */
 export type Column = string | { label: string; numeric: true };
@@ -37,7 +39,7 @@ export function Table({
             })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line border-t border-line *:hover:bg-canvas">
+        <tbody className="divide-y divide-line border-t border-line *:relative *:hover:bg-canvas">
           {children}
         </tbody>
       </table>
@@ -80,26 +82,96 @@ export function Td({
   );
 }
 
-type PageLink = { href: string; label: string };
-
-/** Under a list: how much is shown, a link back to the start, and one to the next page. */
-export function Pager({
-  shown,
-  first,
-  next,
-}: {
-  shown: number;
-  first?: PageLink;
-  next?: PageLink;
-}) {
+/** Goes inside one cell of a row and makes the whole row open the page behind it. */
+export function RowLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <nav aria-label="Pages" className="mt-3 flex min-h-8 items-center justify-between gap-2">
+    <Link href={href} className="font-medium text-action after:absolute after:inset-0">
+      {children}
+    </Link>
+  );
+}
+
+const PAGE_BOX =
+  "inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-sm border px-2 text-control font-medium tabular-nums transition-colors duration-150 max-md:h-11 max-md:min-w-9";
+
+/** First, last, current and its neighbours; `null` stands for the pages left out between. */
+function pageNumbers(current: number, last: number): (number | null)[] {
+  const shown = [1, current - 1, current, current + 1, last].filter(
+    (page, index, all) => page >= 1 && page <= last && all.indexOf(page) === index,
+  );
+  shown.sort((a, b) => a - b);
+  return shown.flatMap((page, index) => {
+    const gap = index === 0 ? 0 : page - shown[index - 1];
+    return gap > 2 ? [null, page] : gap === 2 ? [page - 1, page] : [page];
+  });
+}
+
+function PageStep({ href, label }: { href: string | null; label: "Previous" | "Next" }) {
+  const Icon = label === "Previous" ? ChevronLeft : ChevronRight;
+  const icon = <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />;
+  const content = (
+    <>
+      {label === "Previous" && icon}
+      <span className="max-md:sr-only">{label}</span>
+      {label === "Next" && icon}
+    </>
+  );
+  return href ? (
+    <Link href={href} className={`${PAGE_BOX} border-line-strong bg-surface hover:bg-hover`}>
+      {content}
+    </Link>
+  ) : (
+    <span aria-disabled className={`${PAGE_BOX} border-line text-ink-muted opacity-50`}>
+      {content}
+    </span>
+  );
+}
+
+/** Under a list: which rows are shown, and numbered links to every page. */
+export function Pager({
+  page,
+  size,
+  total,
+  href,
+}: {
+  page: number;
+  size: number;
+  total: number;
+  href: (page: number) => string;
+}) {
+  const last = Math.max(1, Math.ceil(total / size));
+  const from = (page - 1) * size + 1;
+  return (
+    <nav aria-label="Pages" className="mt-3 flex flex-wrap items-center justify-between gap-2">
       <span className="text-xs text-ink-muted">
-        {shown} on this page{next ? "" : " · end of list"}
+        {from <= total
+          ? `${formatCount(from)}–${formatCount(Math.min(total, page * size))} of ${formatCount(total)}`
+          : `${formatCount(total)} in total`}
       </span>
-      <span className="flex gap-2">
-        {first && <ButtonLink href={first.href}>{first.label}</ButtonLink>}
-        {next && <ButtonLink href={next.href}>{next.label}</ButtonLink>}
+      <span className="flex flex-wrap items-center gap-1">
+        <PageStep label="Previous" href={page > 1 ? href(Math.min(page - 1, last)) : null} />
+        {pageNumbers(Math.min(page, last), last).map((number, index) =>
+          number === null ? (
+            <span key={`gap-${index}`} aria-hidden className="px-1 text-ink-muted">
+              …
+            </span>
+          ) : (
+            <Link
+              key={number}
+              href={href(number)}
+              aria-label={`Page ${number}`}
+              aria-current={number === page ? "page" : undefined}
+              className={`${PAGE_BOX} ${
+                number === page
+                  ? "border-transparent bg-action text-on-action"
+                  : "border-line-strong bg-surface hover:bg-hover"
+              }`}
+            >
+              {number}
+            </Link>
+          ),
+        )}
+        <PageStep label="Next" href={page < last ? href(page + 1) : null} />
       </span>
     </nav>
   );

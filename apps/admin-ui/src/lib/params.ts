@@ -14,6 +14,11 @@ export function boundedInt(
   return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
 
+/** The page number of a list, from `?page=`. */
+export function pageNumber(value: string | string[] | undefined): number {
+  return boundedInt(value, 1, 1, 100_000);
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function uuidOrUndefined(value: string | string[] | undefined): string | undefined {

@@ -1,5 +1,5 @@
 import { TeamPicker } from "@/components/team-picker";
-import { Badge, Card, Notice, PageHeader, Stack, Table, Td, TextLink } from "@/components/ui";
+import { Badge, Card, Notice, PageHeader, RowLink, Stack, Table, Td } from "@/components/ui";
 import { controlPlane, teamChoices } from "@/lib/api";
 import { formatTime } from "@/lib/format";
 import { uuidOrUndefined } from "@/lib/params";
@@ -31,12 +31,14 @@ export default async function PromptsPage({ searchParams }: PageProps<"/prompts"
           </Card>
           <Card title="Prompts of this team">
             <Table
-              head={["Name", "Description", "Latest", "Labels", "Created", ""]}
+              head={["Name", "Description", "Latest", "Labels", "Created"]}
               empty={prompts.length === 0 && "No prompts yet. Create the first one above."}
             >
               {prompts.map((prompt) => (
                 <tr key={prompt.id}>
-                  <Td look="strong">{prompt.name}</Td>
+                  <Td look="strong">
+                    <RowLink href={`/prompts/${prompt.id}`}>{prompt.name}</RowLink>
+                  </Td>
                   <Td look="muted" title={prompt.description} className="max-w-xs truncate">
                     {prompt.description || "—"}
                   </Td>
@@ -51,9 +53,6 @@ export default async function PromptsPage({ searchParams }: PageProps<"/prompts"
                     </div>
                   </Td>
                   <Td look="muted">{formatTime(prompt.created_at)}</Td>
-                  <Td>
-                    <TextLink href={`/prompts/${prompt.id}`}>Open</TextLink>
-                  </Td>
                 </tr>
               ))}
             </Table>

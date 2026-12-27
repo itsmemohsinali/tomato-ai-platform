@@ -1,6 +1,5 @@
-import { Card, Columns, Notice, PageHeader, Stack, Table, Td, Badge } from "@/components/ui";
+import { Card, Columns, PageHeader, Stack, Table, Td, Badge } from "@/components/ui";
 import { controlPlane } from "@/lib/api";
-import { mockProviders } from "@/lib/config";
 import type { Provider, ProviderStatus } from "@/lib/types";
 
 import { ProviderCheckButton } from "./provider-check-button";
@@ -45,7 +44,6 @@ function usd(price: string): string {
 
 export default async function ProvidersPage() {
   const { providers } = await controlPlane<{ providers: Provider[] }>("/providers");
-  const isMock = mockProviders();
 
   return (
     <>
@@ -67,7 +65,6 @@ export default async function ProvidersPage() {
                   <p className="text-sm text-ink-muted">{status.meaning}</p>
                   <p className="text-sm">
                     API key: <KeyText hasKey={provider.has_key} />
-                    {isMock && provider.has_key && " (mock)"}
                     <br />
                     Calls go to: {provider.host}
                   </p>
@@ -110,11 +107,6 @@ export default async function ProvidersPage() {
             )}
           </Table>
         </Card>
-        <Notice role="note">
-          To add or change a key, set <code>TOMATO_PROVIDER_API_KEYS__OPENAI</code> (or{" "}
-          <code>__ANTHROPIC</code>, <code>__GEMINI</code>) in the server&apos;s <code>.env</code>{" "}
-          and restart the gateway. Keys are never shown here.
-        </Notice>
       </Stack>
     </>
   );

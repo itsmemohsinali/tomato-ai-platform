@@ -1,16 +1,14 @@
 import { Card, Mono, PageHeader, Pager, Table, Td } from "@/components/ui";
 import { controlPlane } from "@/lib/api";
 import { formatTime } from "@/lib/format";
-import { uuidOrUndefined } from "@/lib/params";
+import { pageNumber, query } from "@/lib/params";
 import type { AuditPage } from "@/lib/types";
 
 const PAGE = 25;
 
 export default async function AuditLogPage({ searchParams }: PageProps<"/audit">) {
-  const before = uuidOrUndefined((await searchParams).before);
-  const page = await controlPlane<AuditPage>(
-    `/audit?limit=${PAGE}${before ? `&before=${before}` : ""}`,
-  );
+  const page = pageNumber((await searchParams).page);
+  const { entries, total } = await controlPlane<AuditPage>(`/audit${query({ limit: PAGE, page })}`);
 
   return (
     <>
@@ -21,9 +19,9 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/audit">
       <Card>
         <Table
           head={["Time", "Actor", "Action", "Target", "Details"]}
-          empty={page.entries.length === 0 && "No changes recorded yet."}
+          empty={entries.length === 0 && "No changes recorded yet."}
         >
-          {page.entries.map((entry) => (
+          {entries.map((entry) => (
             <tr key={entry.id}>
               <Td look="muted">{formatTime(entry.at)}</Td>
               <Td>{entry.actor}</Td>
@@ -37,15 +35,7 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/audit">
             </tr>
           ))}
         </Table>
-        <Pager
-          shown={page.entries.length}
-          first={before ? { href: "/audit", label: "Newest" } : undefined}
-          next={
-            page.next_before
-              ? { href: `/audit?before=${page.next_before}`, label: "Older →" }
-              : undefined
-          }
-        />
+        <Pager page={page} size={PAGE} total={total} href={(number) => `/audit?page=${number}`} />
       </Card>
     </>
   );

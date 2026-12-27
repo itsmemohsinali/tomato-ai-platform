@@ -286,8 +286,6 @@ services:
     environment:
       TOMATO_CONTROL_PLANE_URL: http://control-plane:8000
       TOMATO_AGENT_URL: http://refund-agent:8000
-      # Set to true while the catalog points at the mock provider: every screen then says so.
-      TOMATO_UI_MOCK_PROVIDERS: ${TOMATO_UI_MOCK_PROVIDERS:-false}
       # Public demos only: prints the sign-in below on the login page for everyone to use.
       TOMATO_UI_SHOW_TEST_LOGIN: ${TOMATO_UI_SHOW_TEST_LOGIN:-false}
       # Sign-in: this username and password unlock the control plane's admin token. Only the

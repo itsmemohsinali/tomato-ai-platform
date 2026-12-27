@@ -22,6 +22,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { ThemeSwitch } from "@/components/theme-switch";
 import { Brand, IconButton } from "@/components/ui";
 
 type NavLink = { href: string; label: string; icon: LucideIcon };
@@ -92,6 +93,7 @@ function NavItems({ textClass, onNavigate }: { textClass: string; onNavigate?: (
           </ul>
         ))}
       </div>
+      <ThemeSwitch className={ITEM} textClass={textClass} />
       <button type="button" title="Sign out" onClick={signOut} className={ITEM}>
         <LogOut aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
         <span className={textClass}>Sign out</span>
@@ -136,7 +138,7 @@ export function Nav() {
       <dialog
         ref={drawer}
         aria-label="Menu"
-        className="m-0 h-dvh max-h-none w-64 flex-col bg-sidebar p-3 text-ink shadow-menu backdrop:bg-ink/30 open:flex md:hidden"
+        className="m-0 h-dvh max-h-none w-64 flex-col bg-sidebar p-3 text-ink shadow-menu backdrop:bg-scrim open:flex md:hidden"
       >
         <div className="mb-3 flex items-center justify-between pl-2">
           <Brand />

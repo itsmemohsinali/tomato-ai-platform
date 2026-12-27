@@ -31,11 +31,11 @@ function Tomato() {
       />
       <path
         d="M428 194 C 431 264 374 292 320 285 C 266 292 209 264 212 194 C 226 246 276 264 326 260 C 378 256 416 232 428 194 Z"
-        className="fill-action opacity-25"
+        className="fill-brand-shade opacity-25"
       />
       <path
         d="M236 184 C 238 162 250 148 268 143"
-        className="fill-none stroke-surface opacity-60"
+        className="fill-none stroke-brand-shine opacity-60"
         strokeWidth="9"
         strokeLinecap="round"
       />

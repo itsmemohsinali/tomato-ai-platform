@@ -12,6 +12,7 @@ import {
   Field,
   FormRow,
   Input,
+  KeyChip,
   Notice,
   Stack,
   Table,
@@ -126,15 +127,17 @@ export function KeysPanel({ teamId, keys }: { teamId: string; keys: ApiKey[] }) 
         {keys.map((key) => (
           <tr key={key.id}>
             <Td look="strong">{key.name}</Td>
-            <Td look="mono">tmt_live_…{key.last4}</Td>
+            <Td>
+              <KeyChip>tmt_live_…{key.last4}</KeyChip>
+            </Td>
             <Td>
               <RpmCell apiKey={key} onError={setError} />
             </Td>
             <Td look="muted">{formatTime(key.created_at)}</Td>
             <Td look="muted">{formatTime(key.expires_at)}</Td>
-            <Td>
+            <Td title={key.revoked_at ? `Revoked ${formatTime(key.revoked_at)}` : undefined}>
               {key.revoked_at ? (
-                <Badge tone="danger">revoked {formatTime(key.revoked_at)}</Badge>
+                <Badge tone="danger">revoked</Badge>
               ) : (
                 <Badge tone="success">active</Badge>
               )}

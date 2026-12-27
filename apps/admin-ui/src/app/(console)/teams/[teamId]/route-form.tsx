@@ -58,6 +58,20 @@ function NumberField({
   );
 }
 
+/** What the folded settings are now, so nothing important is out of sight. */
+function summaryOf({ candidates, max_attempts, total_deadline_ms, ...rest }: RoutePolicy): string {
+  return [
+    candidates.length > 0 ? `Models: ${candidates.join(", ")}` : "All models",
+    `${max_attempts} ${max_attempts === 1 ? "try" : "tries"}`,
+    `${total_deadline_ms / 1000} s at most`,
+    rest.max_output_tokens === null
+      ? "any answer length"
+      : `answers up to ${rest.max_output_tokens} tokens`,
+    ...(rest.strict_model ? ["never switches model"] : []),
+    rest.shadow ? `testing ${rest.shadow.deployment}` : "no background test",
+  ].join(" · ");
+}
+
 /** One route as a form: the three choices people make, with the rest under "More settings". */
 export function RouteForm({
   teamId,
@@ -181,7 +195,7 @@ export function RouteForm({
           Reuse the answer when the same question comes again (saves money)
         </Checkbox>
 
-        <Disclosure label="More settings">
+        <Disclosure label="More settings" summary={summaryOf(draft)}>
           <div className="space-y-4">
             <fieldset>
               <legend className="mb-1 text-xs font-medium">

@@ -36,7 +36,7 @@ export function TeamPicker({
     } else {
       next.delete("team");
     }
-    next.delete("before");
+    next.delete("page");
     router.push(`${pathname}?${next.toString()}`);
   }
 

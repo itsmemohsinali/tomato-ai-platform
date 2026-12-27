@@ -11,7 +11,6 @@ function required(name: string): string {
 // Read on each call, not at import, so `next build` works without the runtime settings.
 export const controlPlaneUrl = (): string => required("TOMATO_CONTROL_PLANE_URL");
 export const agentUrl = (): string => required("TOMATO_AGENT_URL");
-export const mockProviders = (): boolean => process.env.TOMATO_UI_MOCK_PROVIDERS === "true";
 
 /** The sign-in pair and the admin token it unlocks; null when the login is not configured. */
 export function adminLogin(): { username: string; password: string; token: string } | null {

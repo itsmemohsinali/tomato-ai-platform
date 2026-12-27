@@ -145,8 +145,8 @@ export default async function ShadowPage({ searchParams }: PageProps<"/shadow">)
         ) : report.comparisons.length === 0 ? (
           <Card>
             <Muted>
-              No shadow results in this window. Open a team, then Models, then More settings, and
-              pick a model to test in the background. The shadow worker must be running.
+              No shadow results in this window. Open a team, then More settings on a route, and pick
+              a model to test in the background. The shadow worker must be running.
             </Muted>
           </Card>
         ) : (

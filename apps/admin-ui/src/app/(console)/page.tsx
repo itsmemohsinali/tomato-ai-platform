@@ -7,12 +7,12 @@ import {
   Card,
   Columns,
   PageHeader,
+  RowLink,
   Segmented,
   Stack,
   StatCard,
   Table,
   Td,
-  TextLink,
 } from "@/components/ui";
 import { analytics, controlPlane, teamChoices } from "@/lib/api";
 import { formatCount, formatInr, formatMs, formatPercent } from "@/lib/format";
@@ -204,7 +204,7 @@ function DashboardBody({ dashboard, hours }: { dashboard: Dashboard; hours: numb
               <Td numeric>{formatPercent(team.cache_hit_rate)}</Td>
               <Td numeric>{formatPercent(team.fallback_rate)}</Td>
               <Td>
-                <TextLink href={`/traces${query({ team: team.team_id, hours })}`}>Traces</TextLink>
+                <RowLink href={`/traces${query({ team: team.team_id, hours })}`}>Traces</RowLink>
               </Td>
             </tr>
           ))}

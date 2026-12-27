@@ -20,7 +20,7 @@ import {
 } from "@/components/ui";
 import { ApiError, controlPlane } from "@/lib/api";
 import { formatInr, formatMs, formatPercent, formatTime } from "@/lib/format";
-import { uuidOrUndefined } from "@/lib/params";
+import { pageNumber } from "@/lib/params";
 import type {
   EvalItem,
   EvalReport,
@@ -135,12 +135,10 @@ function ItemRow({ item, variants }: { item: EvalItem; variants: Variant[] }) {
 
 export default async function EvalRunPage({ params, searchParams }: PageProps<"/evals/[runId]">) {
   const { runId } = await params;
-  const after = uuidOrUndefined((await searchParams).after);
+  const page = pageNumber((await searchParams).page);
   const report = await load(runId);
   const [items, prompt] = await Promise.all([
-    controlPlane<ItemPage>(
-      `/eval-runs/${report.id}/items?limit=${ITEMS_PAGE}${after ? `&after=${after}` : ""}`,
-    ),
+    controlPlane<ItemPage>(`/eval-runs/${report.id}/items?limit=${ITEMS_PAGE}&page=${page}`),
     controlPlane<PromptDetail>(`/prompts/${report.prompt_id}`),
   ]);
   const winner = report.status === "done" ? winnerOf(report.variants) : undefined;
@@ -292,13 +290,10 @@ export default async function EvalRunPage({ params, searchParams }: PageProps<"/
             ))}
           </div>
           <Pager
-            shown={items.items.length}
-            first={after ? { href: `/evals/${report.id}`, label: "First page" } : undefined}
-            next={
-              items.next_after
-                ? { href: `/evals/${report.id}?after=${items.next_after}`, label: "Next →" }
-                : undefined
-            }
+            page={page}
+            size={ITEMS_PAGE}
+            total={items.total}
+            href={(number) => `/evals/${report.id}?page=${number}`}
           />
         </Card>
       </Stack>

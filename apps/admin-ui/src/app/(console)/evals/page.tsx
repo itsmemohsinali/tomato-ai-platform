@@ -6,14 +6,14 @@ import {
   Notice,
   PageHeader,
   Pager,
+  RowLink,
   Stack,
   Table,
   Td,
-  TextLink,
 } from "@/components/ui";
 import { controlPlane, teamChoices } from "@/lib/api";
 import { formatTime } from "@/lib/format";
-import { query, uuidOrUndefined } from "@/lib/params";
+import { pageNumber, query, uuidOrUndefined } from "@/lib/params";
 import type { Dataset, Deployment, EvalRun, PromptSummary } from "@/lib/types";
 
 import { DatasetUpload } from "./dataset-upload";
@@ -34,11 +34,11 @@ export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
       </>
     );
   }
-  const before = uuidOrUndefined(params.before);
-  const [{ datasets }, { runs, next_before }, { prompts }, { deployments }] = await Promise.all([
+  const page = pageNumber(params.page);
+  const [{ datasets }, { runs, total }, { prompts }, { deployments }] = await Promise.all([
     controlPlane<{ datasets: Dataset[] }>(`/teams/${teamId}/datasets`),
-    controlPlane<{ runs: EvalRun[]; next_before: string | null }>(
-      `/teams/${teamId}/eval-runs${query({ limit: RUNS_PER_PAGE, before })}`,
+    controlPlane<{ runs: EvalRun[]; total: number }>(
+      `/teams/${teamId}/eval-runs${query({ limit: RUNS_PER_PAGE, page })}`,
     ),
     controlPlane<{ prompts: PromptSummary[] }>(`/teams/${teamId}/prompts`),
     controlPlane<{ deployments: Deployment[] }>("/deployments"),
@@ -77,24 +77,16 @@ export default async function EvalsPage({ searchParams }: PageProps<"/evals">) {
                 <Td numeric>{run.expected_results}</Td>
                 <Td look="muted">{formatTime(run.finished_at)}</Td>
                 <Td>
-                  <TextLink href={`/evals/${run.id}`}>Report</TextLink>
+                  <RowLink href={`/evals/${run.id}`}>Report</RowLink>
                 </Td>
               </tr>
             ))}
           </Table>
           <Pager
-            shown={runs.length}
-            first={
-              before ? { href: `/evals${query({ team: teamId })}`, label: "Newest" } : undefined
-            }
-            next={
-              next_before
-                ? {
-                    href: `/evals${query({ team: teamId, before: next_before })}`,
-                    label: "Older →",
-                  }
-                : undefined
-            }
+            page={page}
+            size={RUNS_PER_PAGE}
+            total={total}
+            href={(number) => `/evals${query({ team: teamId, page: number })}`}
           />
         </Card>
         <Columns count={2}>

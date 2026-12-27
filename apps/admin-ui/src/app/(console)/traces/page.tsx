@@ -10,7 +10,7 @@ import {
   Stack,
 } from "@/components/ui";
 import { analytics, controlPlane, teamChoices } from "@/lib/api";
-import { boundedInt, one, query, uuidOrUndefined } from "@/lib/params";
+import { boundedInt, one, pageNumber, query, uuidOrUndefined } from "@/lib/params";
 import type { TracePage } from "@/lib/types";
 
 const STATUSES = ["ok", "client_error", "server_error"] as const;
@@ -23,11 +23,11 @@ export default async function TracesPage({ searchParams }: PageProps<"/traces">)
   const route = (one(params.route) ?? "").slice(0, 64);
   const statusParam = one(params.status);
   const status = STATUSES.find((value) => value === statusParam);
-  const before = (one(params.before) ?? "").slice(0, 100) || undefined;
-  const [page, { teams, selected }] = await Promise.all([
+  const page = pageNumber(params.page);
+  const [found, { teams, selected }] = await Promise.all([
     analytics(() =>
       controlPlane<TracePage>(
-        `/traces${query({ hours, team_id: teamId, route, status, before, limit: PAGE })}`,
+        `/traces${query({ hours, team_id: teamId, route, status, page, limit: PAGE })}`,
       ),
     ),
     teamChoices(teamId),
@@ -47,28 +47,17 @@ export default async function TracesPage({ searchParams }: PageProps<"/traces">)
             </Select>
           </Field>
         </ReportFilter>
-        {page === null ? (
+        {found === null ? (
           <AnalyticsUnavailable />
         ) : (
           <Card title="Requests">
-            <TraceTable traces={page.traces} />
+            <TraceTable traces={found.traces} />
             <Pager
-              shown={page.traces.length}
-              first={
-                before
-                  ? {
-                      href: `/traces${query({ hours, team: teamId, route, status })}`,
-                      label: "Newest",
-                    }
-                  : undefined
-              }
-              next={
-                page.next_before
-                  ? {
-                      href: `/traces${query({ hours, team: teamId, route, status, before: page.next_before })}`,
-                      label: "Older →",
-                    }
-                  : undefined
+              page={page}
+              size={PAGE}
+              total={found.total}
+              href={(number) =>
+                `/traces${query({ hours, team: teamId, route, status, page: number })}`
               }
             />
           </Card>

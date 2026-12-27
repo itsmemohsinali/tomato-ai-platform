@@ -1,4 +1,4 @@
-import { Badge, Muted, StatusBadge, Table, Td, TextLink, type Column } from "@/components/ui";
+import { Badge, Muted, RowLink, StatusBadge, Table, Td, type Column } from "@/components/ui";
 import { formatInr, formatMs, formatTime } from "@/lib/format";
 import type { TraceAttempt, TraceSummary } from "@/lib/types";
 
@@ -55,7 +55,7 @@ export function TraceTable({ traces }: { traces: TraceSummary[] }) {
             <CacheBadge cache={trace.cache} />
           </Td>
           <Td>
-            <TextLink href={`/traces/${encodeURIComponent(trace.trace_id)}`}>Open</TextLink>
+            <RowLink href={`/traces/${encodeURIComponent(trace.trace_id)}`}>Open</RowLink>
           </Td>
         </tr>
       ))}

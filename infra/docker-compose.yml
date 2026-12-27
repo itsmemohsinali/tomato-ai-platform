@@ -172,6 +172,9 @@ services:
     mem_limit: 384m
     <<: *control-plane-image
     command: ["tomato-control", "eval-worker"]
+    # Same image as the control plane, but no web server: its HTTP health check does not apply.
+    healthcheck:
+      disable: true
     environment:
       TOMATO_DATABASE_URL: postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/tomato
       TOMATO_REDIS_STATE_URL: redis://redis-state:6379/0

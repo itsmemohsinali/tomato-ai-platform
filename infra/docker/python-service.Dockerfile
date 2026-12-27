@@ -54,3 +54,12 @@ FROM runtime AS mock-provider
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/_calls', timeout=2)"]
 CMD ["uvicorn", "tomato_mock_provider.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
+# Test only: the end-to-end suite and its tools; the tests themselves are mounted.
+# Runs as root because it stops and starts containers through the Docker socket.
+FROM build AS e2e
+RUN uv sync --frozen --no-editable
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+CMD ["pytest", "-c", "/app/pyproject.toml", "--rootdir", "/e2e", "-p", "no:cacheprovider", "-v", "--tb=short", "/e2e"]

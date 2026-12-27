@@ -20,6 +20,7 @@ from clickhouse_connect.driver.asyncclient import AsyncClient
 
 BASE_URL = os.environ.get("TOMATO_E2E_BASE_URL")
 CLICKHOUSE_URL = os.environ.get("TOMATO_E2E_CLICKHOUSE_URL")
+COMPOSE_PROJECT = os.environ.get("TOMATO_E2E_COMPOSE_PROJECT")
 CHAT = {"model": "auto", "messages": [{"role": "user", "content": "Where is order 4521?"}]}
 # The cache write follows the response; a repeat sent at once may still miss.
 CACHE_WAIT_S = 5
@@ -161,10 +162,19 @@ async def test_cache_hits_show_in_traces_and_the_minute_rollup(
 
 
 @pytest.mark.slow
+@pytest.mark.skipif(
+    not COMPOSE_PROJECT,
+    reason="set TOMATO_E2E_COMPOSE_PROJECT: another stack may run on this Docker host",
+)
 async def test_cached_answer_expires_after_the_route_ttl(http: httpx.AsyncClient) -> None:
     team_id, headers = await _team(http)
     control_plane = docker.from_env().containers.list(
-        filters={"label": "com.docker.compose.service=control-plane"}
+        filters={
+            "label": [
+                f"com.docker.compose.project={COMPOSE_PROJECT}",
+                "com.docker.compose.service=control-plane",
+            ]
+        },
     )[0]
     policy = orjson.dumps({"cache": {"ttl_s": 60}}).decode()
     exit_code, output = control_plane.exec_run(

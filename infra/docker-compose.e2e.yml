@@ -1,0 +1,53 @@
+# End-to-end test overlay: fake providers, test hooks, nothing published on the host. Used by
+# infra/e2e.sh, which runs it as a separate Compose project so that it shares nothing with a
+# live stack.
+
+services:
+  mock-provider:
+    build:
+      context: ..
+      dockerfile: infra/docker/python-service.Dockerfile
+      target: mock-provider
+      args:
+        PACKAGE: tomato-mock-provider
+
+  seed-catalog:
+    command: ["tomato-control", "seed-catalog", "infra/seed/catalog.mock.json"]
+
+  control-plane:
+    environment:
+      TOMATO_TEST_HOOKS_ENABLED: "true"
+
+  gateway:
+    environment:
+      TOMATO_TEST_HOOKS_ENABLED: "true"
+      TOMATO_PROVIDER_API_KEYS__OPENAI: mock
+      TOMATO_PROVIDER_API_KEYS__ANTHROPIC: mock
+      TOMATO_PROVIDER_API_KEYS__GEMINI: mock
+      TOMATO_BREAKER__COOLDOWN_MS: "2000"
+      TOMATO_RETRY_BACKOFF_BASE_S: "0.01"
+
+  # The live `caddy` service publishes host ports; this one has the same routes and none.
+  proxy:
+    image: caddy:2
+    environment:
+      TOMATO_SITE_ADDRESS: ":80"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  e2e:
+    build:
+      context: ..
+      dockerfile: infra/docker/python-service.Dockerfile
+      target: e2e
+      args:
+        PACKAGE: tomato-gateway
+    environment:
+      TOMATO_E2E_BASE_URL: http://proxy
+      TOMATO_E2E_MOCK_URL: http://mock-provider:8000
+      TOMATO_E2E_CLICKHOUSE_URL: http://tomato:${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}@clickhouse:8123/tomato
+      # The tests that stop or configure a container touch only containers of this project.
+      TOMATO_E2E_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ../tests/e2e:/e2e:ro
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -20,6 +20,7 @@ from clickhouse_connect.driver.asyncclient import AsyncClient
 
 BASE_URL = os.environ.get("TOMATO_E2E_BASE_URL")
 CLICKHOUSE_URL = os.environ.get("TOMATO_E2E_CLICKHOUSE_URL")
+COMPOSE_PROJECT = os.environ.get("TOMATO_E2E_COMPOSE_PROJECT")
 CHAT = {"model": "auto", "messages": [{"role": "user", "content": "Where is order 4521?"}]}
 # The mock provider reports this usage for every answer.
 PROVIDER_USAGE = {"prompt_tokens": 11, "completion_tokens": 4, "total_tokens": 15}
@@ -51,7 +52,13 @@ async def clickhouse() -> AsyncIterator[AsyncClient]:
 def trace_worker() -> Iterator[Any]:
     """The compose trace-worker container, running again after the test whatever happens."""
     containers = docker.from_env().containers.list(
-        all=True, filters={"label": "com.docker.compose.service=trace-worker"}
+        all=True,
+        filters={
+            "label": [
+                f"com.docker.compose.project={COMPOSE_PROJECT}",
+                "com.docker.compose.service=trace-worker",
+            ]
+        },
     )
     assert containers, "trace-worker container not found"
     yield containers[0]
@@ -134,7 +141,8 @@ async def test_trace_rows_carry_the_usage_the_client_received(
 
     answers = [await _chat(http, headers) for _ in range(4)]
 
-    assert all(answer.json()["usage"] == PROVIDER_USAGE for answer in answers)
+    # The gateway may add details, such as the cached token count, to the provider's figures.
+    assert all(answer.json()["usage"].items() >= PROVIDER_USAGE.items() for answer in answers)
     rows = {row["trace_id"]: row for row in await _traces(clickhouse, team_id, expected=4)}
     for answer in answers:
         row = rows[answer.headers["X-Tomato-Trace-Id"]]
@@ -142,6 +150,10 @@ async def test_trace_rows_carry_the_usage_the_client_received(
         assert row["cost_micro_inr"] > 0
 
 
+@pytest.mark.skipif(
+    not COMPOSE_PROJECT,
+    reason="set TOMATO_E2E_COMPOSE_PROJECT: another stack may run on this Docker host",
+)
 async def test_requests_are_served_while_the_trace_worker_is_stopped(
     http: httpx.AsyncClient, clickhouse: AsyncClient, trace_worker: Any
 ) -> None:

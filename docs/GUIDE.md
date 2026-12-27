@@ -324,7 +324,7 @@ What this shows:
 ## Admin UI
 
 `apps/admin-ui` (Next.js App Router, TypeScript, Tailwind, Recharts). Caddy serves it at `/`; sign in
-with the control plane's `TOMATO_ADMIN_TOKEN`.
+with `TOMATO_ADMIN_USERNAME` and `TOMATO_ADMIN_PASSWORD` (both read only by the UI's server).
 
 | Screen | What it does |
 |---|---|
@@ -337,7 +337,8 @@ with the control plane's `TOMATO_ADMIN_TOKEN`.
 | Agent chat | Chat with the refund agent as a demo customer; every turn links to its traces and the session view |
 | Audit log | Every admin change, newest first |
 
-How the token is kept safe: the sign-in route checks it against `/api/v1/whoami` and stores it in
+How the token is kept safe: the sign-in route compares the username and password in constant
+time, then checks the server's own `TOMATO_ADMIN_TOKEN` against `/api/v1/whoami` and stores it in
 an httpOnly, SameSite=Strict cookie (Secure over https). Pages fetch on the server; browser-side
 writes go to the UI's own `/bff/*` routes, which add the token and refuse requests from another
 origin. The token never reaches page JavaScript, and the control plane needs no CORS for the UI.

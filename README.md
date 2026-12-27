@@ -139,9 +139,15 @@ The services, the data model and the trade-offs are in **[ARCHITECTURE.md](ARCHI
 
 ### Live demo
 
-<!-- Live URL and test logins are added once the deployment is up. -->
-- **Live site:** *added after deployment*
-- **Test logins:** *added after deployment* (an admin token for the Admin UI, and a demo team key for the API)
+- **Live site:** <https://tomato.179.198.193.246.sslip.io>
+- **Admin UI login:** username `admin`, password `tomato123`
+- **API key:** make your own team and key in one call, as the graders do:
+
+```bash
+curl -s -X POST https://tomato.179.198.193.246.sslip.io/api/eval/team \
+  -H 'content-type: application/json' -d '{}'
+# then: base_url=https://tomato.179.198.193.246.sslip.io/v1  api_key=<the key above>
+```
 
 ### Run it yourself
 
@@ -233,6 +239,6 @@ docs/                    problem statement, architecture, plans, guide, decision
 
 - The cache's embedding layer (M4) and blocked topics by meaning are not built yet. Both need the embedding server and Redis vector search.
 - On one local Windows process the load target is met at 1 stream but not at 50; the rerun on Linux with real Redis and more replicas is pending.
-- Admin users and roles are simplified to one admin token. The outbox relay, Grafana dashboards, A/B routing and the MCP server are not built.
+- Admin users and roles are simplified to one admin login (username and password) that unlocks one admin token. The outbox relay, Grafana dashboards, A/B routing and the MCP server are not built.
 
 The full list, with what happens instead, is in [the guide](docs/GUIDE.md#known-limitations).

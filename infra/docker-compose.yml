@@ -222,7 +222,9 @@ services:
       TOMATO_CLICKHOUSE_USER: tomato
       TOMATO_CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
       TOMATO_GATEWAY_URL: http://gateway:8000
-      TOMATO_SHADOW_API_KEY: ${TOMATO_SHADOW_API_KEY:?set TOMATO_SHADOW_API_KEY in .env}
+      # Not ${...:?}: compose checks every service even when its profile is off. The worker
+      # itself refuses to start without the key.
+      TOMATO_SHADOW_API_KEY: ${TOMATO_SHADOW_API_KEY:-}
     restart: unless-stopped
     profiles: ["shadow"]
     depends_on:
@@ -259,7 +261,8 @@ services:
     environment:
       TOMATO_AGENT_DATABASE_URL: postgresql+asyncpg://tomato:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/orders
       TOMATO_AGENT_GATEWAY_URL: http://gateway:8000
-      TOMATO_AGENT_API_KEY: ${TOMATO_AGENT_API_KEY:?set TOMATO_AGENT_API_KEY in .env}
+      # Optional for compose (profile "agent"); the agent refuses to start without it.
+      TOMATO_AGENT_API_KEY: ${TOMATO_AGENT_API_KEY:-}
     ports:
       - "127.0.0.1:8010:8000"
     restart: unless-stopped

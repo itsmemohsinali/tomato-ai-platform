@@ -9,7 +9,7 @@ The order follows FINAL_DAY_PLAN §5: dashboard → prompt v1/v2 → eval report
 ## Before the demo (15 minutes, the day before and again 30 minutes before)
 
 **Where it runs:**
-- **Deployed stack** (OPEN_QUESTIONS item 12): `docker compose -f infra/docker-compose.yml --profile agent --profile shadow up -d`.
+- **Deployed stack** (OPEN_QUESTIONS item 12): `docker compose --env-file .env -f infra/docker-compose.yml --profile agent --profile shadow up -d`.
 - **Local, mock providers:** the stack with the D7 launcher (FINAL_DAY_PLAN §3). It needs chDB downloaded again (OPEN_QUESTIONS item 10). Every screen then says **"Mock providers"**. Say so once at the start, and don't present mock numbers as model quality.
 
 **Data to prepare** (all through the admin API or the Admin UI, and all of it **before** the teams' first gateway request, so the demo does not depend on config push):

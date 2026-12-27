@@ -82,7 +82,7 @@ Requirements: Docker with Compose, and [uv](https://docs.astral.sh/uv/).
 cp .env.example .env
 uv run tomato-control generate-signing-key   # paste the output into .env
 # add at least two provider API keys to .env
-docker compose -f infra/docker-compose.yml up --build
+docker compose --env-file .env -f infra/docker-compose.yml up --build
 ```
 
 The stack runs Postgres, two Redis instances (state, and the response cache), ClickHouse (schema applied on start), migrations, the catalog seed, the control plane, two gateway replicas, the trace worker, the Admin UI and Caddy on `http://localhost`.
@@ -249,7 +249,7 @@ tomato-control create-team --name "Refund agent"            # prints team_id and
 tomato-control set-route $TEAM_ID refund-agent --policy '{"strategy": "cheapest"}'
 #   then POST infra/seed/agent/refund-agent.v1.json as a version of prompt `refund-agent`
 #   and put the api_key in .env as TOMATO_AGENT_API_KEY
-docker compose -f infra/docker-compose.yml --profile agent up -d --build
+docker compose --env-file .env -f infra/docker-compose.yml --profile agent up -d --build
 
 curl -X POST localhost:8010/agent/sessions -d '{"customer_id": "CUST-01"}' -H 'Content-Type: application/json'
 curl -X POST localhost:8010/agent/sessions/$SESSION/messages -H 'Content-Type: application/json' \
@@ -406,7 +406,7 @@ Integration tests start Postgres, Redis and ClickHouse containers. To run them a
 End-to-end checks (resilience, limits, traces, cache) against the full stack with fake providers:
 
 ```bash
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.test.yml up -d --build
+docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.test.yml up -d --build
 TOMATO_E2E_BASE_URL=http://localhost TOMATO_E2E_MOCK_URL=http://localhost:8100 \
 TOMATO_E2E_CLICKHOUSE_URL=http://tomato:<CLICKHOUSE_PASSWORD>@localhost:8124/tomato \
   uv run pytest tests/e2e

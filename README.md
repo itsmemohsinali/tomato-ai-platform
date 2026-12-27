@@ -151,7 +151,7 @@ Requirements: Docker with Compose, and [uv](https://docs.astral.sh/uv/).
 cp .env.example .env
 uv run tomato-control generate-signing-key   # paste the output into .env
 # add at least two provider API keys to .env
-docker compose -f infra/docker-compose.yml up --build
+docker compose --env-file .env -f infra/docker-compose.yml up --build
 ```
 
 That starts Postgres, two Redis instances, ClickHouse, the control plane, two gateway replicas, the workers, the Admin UI and Caddy on `http://localhost`. Every setting is described in [`.env.example`](.env.example). Running next to an existing Nginx is covered in [the guide](docs/GUIDE.md#on-a-server-that-already-runs-nginx).

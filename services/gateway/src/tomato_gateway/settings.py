@@ -37,6 +37,7 @@ class GatewaySettings(BaseSettings):
     provider_connect_timeout_s: float = Field(default=2.0, gt=0)
     provider_pool_timeout_s: float = Field(default=1.0, gt=0)
     provider_max_connections: int = Field(default=200, gt=0)
+    provider_check_timeout_s: float = Field(default=5.0, gt=0)
     # A stream that sends no bytes for this long is treated as a failed provider.
     stream_idle_timeout_s: float = Field(default=30.0, gt=0)
 

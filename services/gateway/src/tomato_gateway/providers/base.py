@@ -97,6 +97,9 @@ class ProviderAdapter(ABC):
     def _endpoint(self) -> str: ...
 
     @abstractmethod
+    def _models_endpoint(self) -> str: ...
+
+    @abstractmethod
     def _headers(self) -> dict[str, str]: ...
 
     @abstractmethod
@@ -113,6 +116,17 @@ class ProviderAdapter(ABC):
     def _translate_stream(
         self, events: AsyncIterator[str], deployment: DeploymentConfig
     ) -> AsyncIterator[dict[str, Any]]: ...
+
+    async def check(self, timeout_s: float) -> None:
+        """Ask the provider for its model list: free, and it fails unless the key is accepted."""
+        try:
+            response = await self._client.get(
+                self._models_endpoint(), headers=self._headers(), timeout=timeout_s
+            )
+        except httpx.HTTPError as exc:
+            raise self._transport_error(exc) from exc
+        if response.is_error:
+            raise self._status_error(response.status_code, response.content, response.headers)
 
     async def complete(
         self,

@@ -269,3 +269,10 @@ async def test_other_tool_requests_keep_calling_the_first_tool(mock: httpx.Async
         "type": "function",
         "function": {"name": "get_weather", "arguments": "{}"},
     }
+
+
+async def test_model_list_answers_the_provider_check_without_counting_as_a_call(
+    mock: httpx.AsyncClient,
+) -> None:
+    assert (await mock.get("/anthropic/v1/models")).status_code == 200
+    assert (await mock.get("/_calls")).json() == {}

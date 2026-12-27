@@ -50,6 +50,9 @@ class AnthropicAdapter(ProviderAdapter):
     def _endpoint(self) -> str:
         return f"{self.provider.base_url.rstrip('/')}/v1/messages"
 
+    def _models_endpoint(self) -> str:
+        return f"{self.provider.base_url.rstrip('/')}/v1/models"
+
     def _headers(self) -> dict[str, str]:
         return {
             "x-api-key": self._api_key,

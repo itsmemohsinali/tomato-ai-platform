@@ -18,6 +18,7 @@ from tomato_gateway.breaker import CircuitBreakerClient
 from tomato_gateway.cache import ResponseCache
 from tomato_gateway.config_store import ConfigStore
 from tomato_gateway.errors import register_error_handlers
+from tomato_gateway.internal_api import internal_router
 from tomato_gateway.limits import LimitsClient
 from tomato_gateway.overhead import OverheadMiddleware
 from tomato_gateway.providers.registry import ProviderRegistry
@@ -137,5 +138,6 @@ def create_app(settings: GatewaySettings | None = None) -> FastAPI:
         logger.warning("test_hooks_enabled", detail="X-Tomato-Chaos is honoured on every request")
     register_error_handlers(app)
     app.include_router(router)
+    app.include_router(internal_router)
     app.add_middleware(OverheadMiddleware)
     return app

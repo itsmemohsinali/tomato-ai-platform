@@ -15,6 +15,9 @@ class OpenAICompatibleAdapter(ProviderAdapter):
     def _endpoint(self) -> str:
         return f"{self.provider.base_url.rstrip('/')}/chat/completions"
 
+    def _models_endpoint(self) -> str:
+        return f"{self.provider.base_url.rstrip('/')}/models"
+
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
 

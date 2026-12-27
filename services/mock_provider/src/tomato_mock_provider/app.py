@@ -203,6 +203,11 @@ def _openai_tool_call(body: dict[str, Any], step: ToolCall | str | None) -> dict
     }
 
 
+async def list_models(request: Request) -> Response:
+    """What the gateway's provider check calls; it is not counted or programmed as a chat call."""
+    return JSONResponse({"object": "list", "data": []})
+
+
 async def openai_chat(request: Request) -> Response:
     provider = request.path_params["provider"]
     behaviour = PROGRAM.next_for(provider)
@@ -347,6 +352,7 @@ app = Starlette(
     routes=[
         Route("/{provider}/v1/chat/completions", openai_chat, methods=["POST"]),
         Route("/{provider}/v1/messages", anthropic_messages, methods=["POST"]),
+        Route("/{provider}/v1/models", list_models, methods=["GET"]),
         Route("/_program", program, methods=["POST", "DELETE"]),
         Route("/_calls", calls, methods=["GET"]),
     ]

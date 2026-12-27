@@ -11,7 +11,7 @@ Routing and fallbacks, budgets, caching, guardrails, a prompt registry, evals an
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-control%20plane-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-limits%20%C2%B7%20cache%20%C2%B7%20streams-DC382D?logo=redis&logoColor=white)
 ![ClickHouse](https://img.shields.io/badge/ClickHouse-traces-FFCC01?logo=clickhouse&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-1046%20passing-2EA44F)
+![Tests](https://img.shields.io/badge/tests-1082%20passing-2EA44F)
 
 </div>
 
@@ -168,7 +168,8 @@ With `TOMATO_TEST_HOOKS_ENABLED=true`, the graders' hooks are on: `POST /api/eva
 
 ## Proof that it works
 
-- **1046 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
+- **1082 automated tests**, run against a real Postgres, Redis and the ClickHouse engine. Every business rule has a test.
+- **19 of 19 end-to-end tests** on the deployment server, against the full Docker stack with fake providers and the real embedding model (`bash infra/e2e.sh`).
 - **84 of 84 live checks** with every service running: the graders' contract on two gateway replicas, prompts and promote, an eval run, the agent through a provider outage, the dashboard, every Admin UI screen, shadow traffic and a load run.
 - **No phone number, email, Aadhaar or PAN** found in any service log during that run.
 - `ruff` and `mypy --strict` are clean, and the Admin UI passes lint, typecheck and build.
@@ -230,6 +231,7 @@ docs/                    problem statement, architecture, plans, guide, decision
 | 🧰 [Tech stack](docs/03_TECH_STACK.md) | Every tool and what it owns |
 | 📏 [Coding guidelines](docs/04_CODING_GUIDELINES.md) | The rules all code follows |
 | 🧭 [Decision records](docs/adr/) | Why the key choices were made |
+| 🔌 [MCP server](docs/GUIDE.md#mcp-server-ask-from-an-ai-app) | Ask "which team spent the most yesterday?" from an AI app |
 | ❓ [Open questions](docs/OPEN_QUESTIONS.md) | What still needs real keys or infrastructure, with the steps |
 | 🎬 [Demo script](docs/DEMO_SCRIPT.md) | A 10-minute walkthrough |
 
@@ -240,6 +242,6 @@ docs/                    problem statement, architecture, plans, guide, decision
 - The cache prefers a miss to a wrong answer: a question reworded with other key words ("delete" for "remove") asks the provider again.
 - Blocked topics are matched as words and phrases. Matching them by meaning was measured and left out: it refused normal questions ([result](docs/M5_PLAN.md)).
 - On one local Windows process the load target is met at 1 stream but not at 50; the rerun on Linux with real Redis and more replicas is pending.
-- Admin users and roles are simplified to one admin login (username and password) that unlocks one admin token. The outbox relay, Grafana dashboards, A/B routing and the MCP server are not built.
+- Admin users and roles are simplified to one admin login (username and password) that unlocks one admin token. The outbox relay, Grafana dashboards and A/B routing are not built.
 
 The full list, with what happens instead, is in [the guide](docs/GUIDE.md#known-limitations).

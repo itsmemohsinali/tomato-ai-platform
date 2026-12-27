@@ -137,9 +137,19 @@ Open the README section **Load test: gateway overhead**.
 
 > "A sampled copy of real, already-redacted traffic is replayed on a candidate model after the user's answer is sent, billed to a platform team. Before switching a route to a cheaper model, we see how often it agrees, how much faster and how much cheaper it is."
 
+## Optional — MCP server (1 min, only if it is running on the live server)
+
+In an AI app connected to `/mcp` ([guide](GUIDE.md#mcp-server-ask-from-an-ai-app)):
+
+1. *"Which team spent the most yesterday?"* If yesterday has no requests, the answer names the last day that has some; ask for that day.
+2. *"How much of its budget is left?"*
+3. *"Show its slowest request and what happened."* Open the same request under **Traces**: the figures match.
+
+> "The AI app only picks a tool. The figures come from fixed, read-only queries, so it cannot invent a query or change anything."
+
 ## 9:45 — Close (15 s)
 
-> "Everything you saw is tested: 1046 automated tests against real Postgres, and a live check of 84 points across all services. What still needs real infrastructure is written down, with the exact steps, in the open questions."
+> "Everything you saw is tested: 1082 automated tests against real Postgres, 19 end-to-end tests on this server, and a live check of 84 points across all services. What still needs real infrastructure is written down, with the exact steps, in the open questions."
 
 ---
 

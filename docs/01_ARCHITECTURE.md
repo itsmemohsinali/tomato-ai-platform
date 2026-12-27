@@ -84,7 +84,7 @@ flowchart LR
     CP -->|config projection| RS
     CP --> CH
     MCP --> CH
-    MCP --> PG
+    MCP -->|GET only| CP
 
     RS -. XREADGROUP .-> TW --> CH
     RS -. XREADGROUP .-> EW
@@ -632,17 +632,16 @@ Next.js app, talking only to the control plane API. Screens: Login · Overview d
 
 ### 5.20 MCP server (bonus)
 
-Python MCP server (official SDK), read-only tools backed by parameterised ClickHouse/Postgres queries:
+`services/mcp_server` (package `tomato_mcp`, official Python SDK) lets an AI app ask about the platform: "which team spent the most yesterday?". It calls no model itself.
 
-- `spend_by_team(start, end, top_n)` — "which team spent the most yesterday?"
-- `team_usage(team, start, end)` — tokens, ₹, requests, error rate
-- `latency_stats(team?, route?, start, end)` — p50/p95
-- `provider_health()` — breaker states, recent error rates
-- `cache_stats(team?, start, end)`
-- `prompt_versions(name)` — versions and which label points where
-- `eval_run_summary(run_id)`
+- **Tools, all read-only:** `spend_by_team`, `spend_by_day`, `team_report` (with the share of this month's budget), `problem_requests` (failed or slowest), `request_details`, `provider_health`, `list_teams`. There is no free-form SQL tool.
+- **Transport:** Streamable HTTP at `/mcp`, stateless with JSON answers, so any replica can serve any call.
+- **Sources:** figures come from ClickHouse (`traces_minute`, the dashboard's rollup; `traces FINAL` for single requests) with `readonly` and a 10 s limit on every query, at most four at a time. Names, budgets, provider state and request details come from the control plane's admin API through a client that has only a GET method. It has no Postgres access.
+- **Access:** its own bearer token (`TOMATO_MCP_TOKEN`, at least 32 characters, constant-time comparison), checked before any MCP message is read, plus the SDK's host-name check. It holds the admin token on the internal network; the token never appears in an answer or a log.
+- **Days are Indian days**, as for budgets. An empty period says so and names the last day with requests.
+- **Runs in its own container** behind the Compose profile `mcp`. Nothing depends on it; when it is down only `/mcp` fails.
 
-Authenticated with an admin JWT; scoped by the caller's org.
+Plan and decisions: `MCP_PLAN.md`. Not built: OAuth sign-in, users and roles, prompt and eval tools.
 
 ---
 

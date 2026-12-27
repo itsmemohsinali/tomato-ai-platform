@@ -66,6 +66,7 @@ libs/tomato_common/      code shared by 2+ services (API keys, money, config con
 services/gateway/        data plane: OpenAI-compatible /v1/chat/completions
 services/control_plane/  teams, keys, routes, budgets, catalog, test hooks; Alembic migrations
 services/workers/        background workers: trace worker and shadow worker (Redis streams -> ClickHouse)
+services/mcp_server/     read-only questions about the platform for AI apps (MCP)
 services/mock_provider/  dev/test only: fake OpenAI + Anthropic APIs with programmable failures
 apps/refund_agent/       reference app: refund agent over its own orders DB, LLM calls only via the gateway
 apps/admin-ui/           Admin UI: Next.js + TypeScript + Tailwind + Recharts
@@ -379,6 +380,38 @@ What the load test found, and the fix:
 
 The dashboard and trace figures with ten readers are pessimistic: the ClickHouse stand-in (chDB) answers one query at a time, a ClickHouse server answers many.
 
+## MCP server (ask from an AI app)
+
+An AI app connected to `/mcp` can answer questions such as "which team spent the most yesterday?" or "how much of Customer Support's budget is left?". Every tool only reads. Money is in rupees and days are Indian days. Prompts and answers are not stored, so they cannot be read here either.
+
+| Tool | Answers |
+|---|---|
+| `spend_by_team` | Which teams spent the most in a period |
+| `spend_by_day` | Spend, requests, failures and speed per day, for one team or all |
+| `team_report` | One team's usage and its share of this month's budget |
+| `problem_requests` | The latest failed requests, or the slowest |
+| `request_details` | One request: every provider tried, cost, speed, cache |
+| `provider_health` | Whether each AI provider is ready |
+| `list_teams` | Finds teams by name |
+
+It is off by default. To start it:
+
+```bash
+# .env: TOMATO_ADMIN_TOKEN must be set already
+TOMATO_MCP_TOKEN=<a new token>            # python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+TOMATO_MCP_PUBLIC_HOST=gateway.example.com
+
+docker compose --env-file .env -f infra/docker-compose.yml --profile mcp up -d --build --no-deps mcp-server
+```
+
+Connect Claude Code (any MCP client that can send a header works):
+
+```bash
+claude mcp add --transport http tomato https://gateway.example.com/mcp --header "Authorization: Bearer <TOMATO_MCP_TOKEN>"
+```
+
+A missing or wrong token gets `401`. A host name other than `TOMATO_MCP_PUBLIC_HOST` gets `421`. Design: [architecture §5.20](01_ARCHITECTURE.md); plan: [MCP_PLAN.md](MCP_PLAN.md).
+
 ## Admin UI
 
 `apps/admin-ui` (Next.js App Router, TypeScript, Tailwind, Recharts). Caddy serves it at `/`; sign in
@@ -439,6 +472,7 @@ The answer says whether a key is set, never the key.
 - **816 tests pass** (unit and integration, run against a real Postgres 18, the local stand-in Redis and the ClickHouse engine). One known failure needs real Redis: pub/sub between processes (`test_team_update_pushed_over_pubsub_applies_without_restart`, [open question 9](OPEN_QUESTIONS.md)).
 - `ruff format`, `ruff check` and `mypy --strict` are clean on every Python package; the Admin UI passes format, lint, typecheck and `next build`. Migrations go down and up again cleanly.
 - The team list reads one page from an index: with 100,000 teams, the first page takes about 0.2 ms in Postgres, the very last about 16 ms, and the total about 10 ms. A name search that matches almost nothing reads the whole index (about 30 ms).
+- **End-to-end tests on the server, 19 of 19** (`bash infra/e2e.sh`, 2026-12-27): the full Docker stack with fake providers, real Redis 8 and ClickHouse, and the real embedding model.
 - **Live run, 84 of 84 checks** with every service running: two gateway replicas, control plane, trace, eval and shadow workers, the refund agent, the Admin UI and mock providers. It covers the graders' contract on both replicas (hooks, OpenAI SDK, streaming, tool calls, chaos on each provider, RPM and budget 429s, provider token counts, PII, blocked topics, cache isolation, JSON repair), prompts and promote, an eval run, the agent (approve, deny, escalate, another customer's order, a provider outage), the dashboard and trace views, every Admin UI screen, shadow traffic, a load run, and **no phone number, email, Aadhaar or PAN in any service log**.
 
 Eval run from that live check (`refund-decision`, 30 cases, **mock providers**; the mock follows the refund rules, so these numbers show that the pipeline works, not how good a real model is):
@@ -462,8 +496,8 @@ Eval run from that live check (`refund-decision`, 30 cases, **mock providers**; 
 - **Mock providers only.** No real provider key has been used. Eval accuracy, agent behaviour and shadow agreement on mocks prove the plumbing, not quality ([open question 8](OPEN_QUESTIONS.md)).
 - **Blocked topics by meaning (M5b)** were measured and left out: the model refused normal questions such as "Do you sell non alcoholic drinks?" for `alcohol` (question 7).
 - **Config push between running gateways** needs real Redis pub/sub. Locally a promote reaches a gateway that has not cached the team at once; an already-warm gateway gets it after a restart or `project-all` (question 9).
-- **Still to do on the server:** the first run of the end-to-end suites (`infra/e2e.sh`) and the security scans (questions 6 and 12).
-- **Cut for time:** admin users and roles (one admin token instead), the outbox relay, the judge and embedding eval scorers, Grafana dashboards, a prompt diff view, A/B routing, the MCP server, the Postman collection and the JWKS endpoint. The list with what happens instead is in [FINAL_DAY_PLAN.md §6](FINAL_DAY_PLAN.md).
+- **Still to do on the server:** the security scans (question 12).
+- **Cut for time:** admin users and roles (one admin token instead), the outbox relay, the judge and embedding eval scorers, Grafana dashboards, a prompt diff view, A/B routing, the Postman collection and the JWKS endpoint. The list with what happens instead is in [FINAL_DAY_PLAN.md §6](FINAL_DAY_PLAN.md).
 - Gemini is listed as a provider but has no key yet (question 1).
 
 ## Development
@@ -471,13 +505,13 @@ Eval run from that live check (`refund-decision`, 30 cases, **mock providers**; 
 ```bash
 uv sync                                   # install everything
 uv run ruff format . && uv run ruff check .
-uv run mypy libs/tomato_common/src services/gateway/src services/control_plane/src services/mock_provider/src services/workers/src apps/refund_agent/src
+uv run mypy libs/tomato_common/src services/gateway/src services/control_plane/src services/mock_provider/src services/workers/src services/mcp_server/src apps/refund_agent/src
 uv run pytest                             # integration tests need Docker; they skip without it
 ```
 
 Integration tests start Postgres, Redis and ClickHouse containers. To run them against stores you already have (disposable ones: tests truncate, flush and recreate them), set `TOMATO_TEST_DATABASE_URL`, `TOMATO_TEST_REDIS_URL`, `TOMATO_TEST_CLICKHOUSE_URL` (`http://user:password@host:8123`) and `TOMATO_TEST_ORDERS_DATABASE_URL` (the refund agent's tests).
 
-End-to-end checks (resilience, limits, traces, cache, guardrails) against the full stack with fake providers. On any Docker host, also next to a live stack, this runs them in a temporary copy and removes it:
+End-to-end checks (resilience, limits, traces, cache, guardrails, MCP server) against the full stack with fake providers. On any Docker host, also next to a live stack, this runs them in a temporary copy and removes it:
 
 ```bash
 bash infra/e2e.sh

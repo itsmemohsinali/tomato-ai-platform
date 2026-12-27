@@ -76,7 +76,8 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 
 | | |
 |---|---|
-| Automated tests | **1046 pass** against real Postgres, the stand-in Redis and the ClickHouse engine; 1 known failure needs real Redis pub/sub |
+| Automated tests | **1082 pass** against real Postgres, the stand-in Redis and the ClickHouse engine; 1 known failure needs real Redis pub/sub |
+| End-to-end (server) | **19/19** against the full Docker stack: resilience, limits, traces, cache with the real embedding model, guardrails |
 | Static checks | ruff + `mypy --strict` clean; UI typecheck, lint and build clean |
 | Live check | **84/84** with every service running: grader contract on two replicas, prompts, evals, agent, dashboard, UI, shadow, load; no PII in any log |
 | Eval (mock providers) | `refund-decision` v2 100% vs v1 60%, on both models; Haiku costs about a third of gpt-4.1-mini |
@@ -100,20 +101,20 @@ From [architecture §4.1](01_ARCHITECTURE.md), as a numbered strip:
 - the judge and embedding eval scorers;
 - Grafana;
 - a prompt diff view;
-- A/B routing, the MCP server, the Postman collection.
+- A/B routing, the Postman collection.
+
+**Bonus built:** a read-only MCP server, so an AI app can answer "which team spent the most yesterday?".
 
 **Needs real infrastructure** ([OPEN_QUESTIONS](OPEN_QUESTIONS.md) items 8–12):
 - real provider keys;
 - Redis 8 (pub/sub, real latency);
-- a ClickHouse server;
-- the embedding container on that host (tested here with the same model file);
-- a Docker host for the live URL and the end-to-end suites.
+- the security scans.
 
 > "Nothing here is hidden behind a demo: each gap has a written plan and the command to close it."
 
 ## 7. What breaks at 10x, and what I'd do next (2 min)
 
-1. Deploy with compose on a VM, run the end-to-end and chaos suites against the live URL.
+1. Run the security scans and the chaos suite against the live URL.
 2. Real keys: the real eval report, agent runs, one live cross-provider fallback.
 3. Repeat the load test with real providers and on a server of its own.
 4. Blocked topics judged by a small LLM: embeddings were measured and refused normal questions (M5b).

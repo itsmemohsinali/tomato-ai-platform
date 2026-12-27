@@ -376,7 +376,7 @@ If time runs short, stop at the end of a row, not in the middle. Each row is usa
 | shadcn/ui, TanStack Query, pnpm, Playwright, Vitest | Tech stack §3.8 | Tailwind + Recharts + npm; build/typecheck/lint + scripted page checks |
 | k6 | Tech stack §3 | Python load script (L2) |
 | Prompt diff view | Architecture §5.19 | Versions side by side |
-| A/B routing, MCP server | Bonus | Not started |
+| A/B routing | Bonus | Not started (the MCP server was built later: `MCP_PLAN.md`) |
 | Live VM deployment, Caddy TLS, security scans | Plan Phase 10 | OPEN_QUESTIONS item 12 |
 
 ## 7. Risks
